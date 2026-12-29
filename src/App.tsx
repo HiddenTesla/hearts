@@ -1,0 +1,180 @@
+// ============================================================
+// 根组件 —— 红心大战主界面
+// 当前阶段只做「发牌 + 出牌」：出牌合法性、大小判定、计分均暂不做。
+// ============================================================
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { aiChooseCard } from "./core/ai.ts";
+import { deal } from "./core/deck.ts";
+import {
+  type PlayState,
+  createPlayState,
+  playCard,
+  remainingCounts,
+} from "./core/play.ts";
+import {
+  type Card,
+  HUMAN,
+  PlayerPosition as Pos,
+  POSITION_NAME_ZH,
+  RANK_NAME,
+  SUIT_SYMBOL,
+} from "./core/types.ts";
+import { useUiScale } from "./hooks/useUiScale.ts";
+import MenuBar from "./components/MenuBar.tsx";
+import StatusPanel from "./components/StatusPanel.tsx";
+import OpponentHand from "./components/OpponentHand.tsx";
+import PlayerHand from "./components/PlayerHand.tsx";
+import TrickArea from "./components/TrickArea.tsx";
+import PlayBar from "./components/PlayBar.tsx";
+import RulesDialog from "./components/RulesDialog.tsx";
+
+/** AI 出牌间隔（ms） */
+const AI_DELAY_MS = 650;
+
+export default function App() {
+  const uiStyle = useUiScale();
+  const [playState, setPlayState] = useState<PlayState>(() => createPlayState(deal()));
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+
+  /** 底部手牌区宽度：用于自动收紧手牌重叠步长 */
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const [handWidth, setHandWidth] = useState(0);
+  useEffect(() => {
+    const element = bottomRef.current;
+    if (!element) return;
+    const update = () => setHandWidth(element.clientWidth - 32);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const newGame = useCallback(() => {
+    setPlayState(createPlayState(deal()));
+    setSelectedCardId(null);
+  }, []);
+
+  // ---- AI 出牌：轮到非本方时自动打一张 ----
+  useEffect(() => {
+    if (playState.over || playState.turn === HUMAN) return;
+    const player = playState.turn;
+    const timer = window.setTimeout(() => {
+      const hand = playState.hands[player];
+      if (hand.length === 0) return;
+      const card = aiChooseCard(hand);
+      setPlayState(prev => playCard(prev, player, card));
+    }, AI_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [playState]);
+
+  const hand = playState.hands[HUMAN];
+  const selectedCard = useMemo(
+    () => hand.find(card => card.id === selectedCardId) ?? null,
+    [hand, selectedCardId],
+  );
+
+  const humanTurn = !playState.over && playState.turn === HUMAN;
+
+  const handleSelectCard = (card: Card) => {
+    setSelectedCardId(prev => (prev === card.id ? null : card.id));
+  };
+
+  const handlePlay = () => {
+    if (!selectedCard) return;
+    setPlayState(prev => playCard(prev, HUMAN, selectedCard));
+    setSelectedCardId(null);
+  };
+
+  const remaining = remainingCounts(playState);
+  const lastTrick = playState.tricks.length > 0
+    ? playState.tricks[playState.tricks.length - 1]
+    : null;
+
+  const selectedLabel = selectedCard
+    ? `${SUIT_SYMBOL[selectedCard.suit]} ${RANK_NAME[selectedCard.rank]}`
+    : null;
+
+  return (
+    <div className="app" style={uiStyle}>
+      <MenuBar onNewGame={newGame} onShowRules={() => setRulesOpen(true)} />
+
+      <StatusPanel
+        trickNumber={playState.trick.number}
+        turn={playState.turn}
+        remaining={remaining}
+        over={playState.over}
+      />
+
+      <div className="stage">
+        {/* ---- 顶部：北家 ---- */}
+        <div className="stage__north">
+          <OpponentHand position={Pos.North} cards={playState.hands[Pos.North]} />
+        </div>
+
+        {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
+        <div className="table">
+          <div className="table__west">
+            <OpponentHand position={Pos.West} cards={playState.hands[Pos.West]} />
+          </div>
+
+          <div className="table__center">
+            <TrickArea
+              trick={playState.trick}
+              turn={playState.turn}
+              over={playState.over}
+              lastWinner={lastTrick?.winner ?? null}
+            />
+            {playState.over && (
+              <div className="game-over">
+                <div className="game-over__title">本局结束</div>
+                <div className="game-over__text">
+                  共 {playState.tricks.length} 墩，大小判定与计分暂未实现。
+                </div>
+                <button type="button" className="game-over__button" onClick={newGame}>
+                  新一局
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="table__east">
+            <OpponentHand position={Pos.East} cards={playState.hands[Pos.East]} />
+          </div>
+        </div>
+
+        {/* ---- 底部：南家（玩家） ---- */}
+        <div className="bottom-area" ref={bottomRef}>
+          <div className="center-row center-row--playbar">
+            <PlayBar
+              title={playState.over
+                ? "本局结束"
+                : humanTurn
+                  ? "轮到你出牌"
+                  : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
+              hint={playState.over
+                ? "点击右上角「新一局」开始下一局"
+                : humanTurn
+                  ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
+                  : "等待其他玩家出牌…"}
+              canPlay={humanTurn && selectedCard !== null}
+              onPlay={handlePlay}
+              onClear={() => setSelectedCardId(null)}
+            />
+          </div>
+          <div className="hand-row">
+            <PlayerHand
+              cards={hand}
+              selectedCardId={selectedCardId}
+              onSelectCard={handleSelectCard}
+              fitWidth={handWidth}
+            />
+          </div>
+        </div>
+      </div>
+
+      <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
+    </div>
+  );
+}

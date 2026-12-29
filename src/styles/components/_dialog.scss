@@ -1,0 +1,76 @@
+// ============================================================
+// Dialog —— 通用弹窗（规则说明等）
+// ============================================================
+
+@use '../tokens' as *;
+
+.dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: $z-dialog;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog {
+  width: min(520px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #12341d, #0b2113);
+  border: 1px solid $panel-border-gold;
+  box-shadow: $dialog-shadow;
+  color: $text-on-dark;
+}
+
+.dialog__title {
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: $color-gold;
+}
+
+.dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.dialog__button {
+  padding: 7px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: $color-gold;
+  cursor: pointer;
+  border: 1px solid rgba(255, 215, 0, 0.6);
+  border-radius: 7px;
+  background: rgba(255, 215, 0, 0.16);
+
+  &:hover {
+    background: rgba(255, 215, 0, 0.26);
+  }
+}
+
+/* ---- 规则说明 ---- */
+.rules-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rules-dialog__name {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.rules-dialog__text {
+  font-size: 14px;
+  line-height: 1.6;
+  color: $text-on-dark-muted;
+}

@@ -1,0 +1,14 @@
+// ============================================================
+// 样式入口（由 src/main.tsx 引入）
+// 组件样式放 components/_<name>.scss 并在此 @use。
+// ============================================================
+
+@use 'base';
+@use 'components/app';
+@use 'components/menu-bar';
+@use 'components/card';
+@use 'components/player-hand';
+@use 'components/opponent-hand';
+@use 'components/trick-area';
+@use 'components/play-bar';
+@use 'components/dialog';

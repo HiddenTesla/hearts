@@ -1,0 +1,50 @@
+// ============================================================
+// MenuBar —— BEM: .menu-bar / .menu-bar__element / --modifier
+// ============================================================
+
+@use '../tokens' as *;
+
+.menu-bar {
+  position: relative;
+  z-index: $z-menu-bar;
+  flex-shrink: 0;
+  height: var(--menu-bar-height);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 clamp(8px, 1vw, 16px);
+  background: rgba(0, 0, 0, 0.42);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: $text-on-dark;
+  font-size: $menu-font-size;
+}
+
+.menu-bar__title {
+  font-size: clamp(15px, calc(var(--app-height, 100vh) * 0.021), 21px);
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.menu-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.menu-bar__button {
+  height: calc(var(--menu-bar-height) - 10px);
+  padding: 0 clamp(10px, 1vw, 16px);
+  font-size: $menu-font-size;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+
+  &:hover {
+    background: $color-menu-active;
+  }
+}

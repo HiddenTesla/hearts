@@ -1,0 +1,199 @@
+// ============================================================
+// App —— 整体布局 / 牌桌 / 底部手牌区
+// 位置与尺寸属于布局逻辑，集中在：.app / .stage / .table / .bottom-area
+// ============================================================
+
+@use '../tokens' as *;
+
+/* ---- 根容器 ---- */
+/* 尺寸由 src/hooks/useUiScale.ts 写入：
+   --app-width / --app-height = 按设计基准排版的空间，--ui-scale = 缩放到真实窗口的比例。
+   窗口够高时 scale=1、尺寸等于视口；窗口变矮时整块界面等比缩小。 */
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100vh);
+  overflow: hidden;
+  transform: scale(var(--ui-scale, 1));
+  transform-origin: top left;
+  /* 菜单栏高度跟随「设计高度」而不是真实视口高度（真实视口还会被 transform 再缩一次） */
+  --menu-bar-height: clamp(36px, calc(var(--app-height, 100vh) * 0.055), 56px);
+  --menu-bar-offset: calc(var(--menu-bar-height) + 8px);
+  background: linear-gradient(135deg, #1a5c2a 0%, #0d3b1a 100%);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* 整局界面禁止拖拽框选 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---- 主体三段式：北家 / 牌桌 / 南家 ---- */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage__north {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px 0;
+}
+
+/* ---- 牌桌：西家 + 中央 + 东家 ---- */
+.table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  /* 左右两列强制等宽：中间那列宽度变化不会把整桌往左右推 */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  padding: 0 16px;
+}
+
+.table__west {
+  justify-self: start;
+  align-self: start;
+  padding-top: 10px;
+}
+
+.table__east {
+  justify-self: end;
+  align-self: start;
+  padding-top: 10px;
+}
+
+.table__center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- 左上角：局况面板 ---- */
+.status-panel {
+  position: absolute;
+  top: var(--menu-bar-offset);
+  left: 12px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: $text-on-dark;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.status-panel__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.status-panel__label {
+  min-width: 28px;
+  color: $text-on-dark-muted;
+}
+
+.status-panel__value {
+  font-weight: 600;
+
+  &--current {
+    color: $color-gold;
+  }
+}
+
+.status-panel__row--counts {
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid $divider-on-dark;
+}
+
+.status-panel__count {
+  font-size: 13px;
+  color: $text-on-dark-muted;
+
+  &--current {
+    color: $color-gold;
+    font-weight: 700;
+  }
+}
+
+/* ---- 底部手牌区 ---- */
+.bottom-area {
+  flex-shrink: 0;
+  padding: 4px 16px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.2));
+}
+
+.center-row {
+  display: flex;
+  justify-content: center;
+}
+
+.center-row--playbar {
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.hand-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+/* ---- 本局结束浮层 ---- */
+.game-over {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 28px;
+  border-radius: 12px;
+  background: rgba(12, 30, 16, 0.94);
+  border: 1.5px solid $panel-border-gold;
+  box-shadow: $panel-shadow;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.game-over__title {
+  font-size: 20px;
+  font-weight: 700;
+  color: $color-gold;
+}
+
+.game-over__text {
+  font-size: 14px;
+  color: $text-on-dark-muted;
+}
+
+.game-over__button {
+  padding: 7px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: $color-text-strong;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, $color-gold, $color-gold-deep);
+  box-shadow: 0 2px 8px rgba(255, 215, 0, 0.4);
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}

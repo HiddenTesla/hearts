@@ -1,0 +1,66 @@
+// ============================================================
+// OpponentHand —— 东 / 西 / 北家手牌（只显示牌背）
+// 牌背堆叠位置与区域高度是运行时值，通过 CSS 变量传入。
+// ============================================================
+
+@use '../tokens' as *;
+
+.opponent-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.opponent-hand__count {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.opponent-hand__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.35);
+
+  &--side {
+    height: auto;
+  }
+}
+
+.opponent-hand__back-stack {
+  position: relative;
+  width: var(--stack-width, 0);
+  height: var(--back-height, 91.2px);
+
+  &--vertical {
+    width: var(--side-col-width, 67.45px);
+    height: var(--stack-height, 0);
+  }
+}
+
+.opponent-hand__back-card {
+  position: absolute;
+  left: calc(var(--card-index, 0) * var(--back-overlap, 26px));
+  z-index: var(--card-index, 0);
+
+  &--vertical {
+    left: 0;
+    top: calc(var(--card-index, 0) * var(--back-overlap-v, 22px));
+  }
+}
+
+/* ---- 方位标签 ---- */
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.label-row__name {
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
