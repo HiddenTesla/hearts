@@ -14,6 +14,8 @@ interface PlayBarProps {
   canPlay: boolean;
   /** 出牌按钮文字 */
   playLabel?: string;
+  /** 「取消」按钮是否可用（收牌确认阶段没有可取消的选中项） */
+  canClear?: boolean;
   onPlay: () => void;
   onClear: () => void;
 }
@@ -24,6 +26,7 @@ export default function PlayBar({
   hintError = false,
   canPlay,
   playLabel = "出牌",
+  canClear = true,
   onPlay,
   onClear,
 }: PlayBarProps) {
@@ -40,7 +43,7 @@ export default function PlayBar({
         type="button"
         className="play-bar__button play-bar__button--ghost"
         onClick={onClear}
-        disabled={!canPlay}
+        disabled={!canPlay || !canClear}
       >
         取消
       </button>

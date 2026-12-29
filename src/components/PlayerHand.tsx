@@ -14,6 +14,8 @@ interface PlayerHandProps {
   cards: Card[];
   /** 当前选中的牌 id */
   selectedCardId?: string | null;
+  /** 当前选中的牌 id 集合（可多选，传牌阶段用）；设置后优先于 selectedCardId */
+  selectedCardIds?: ReadonlySet<string>;
   /** 当前可合法打出的牌 id 集合；null 表示当前不做限制 */
   legalCardIds?: ReadonlySet<string> | null;
   /** 点击选牌 */
@@ -44,6 +46,7 @@ const GROUP_COLORS: Record<Suit, string> = {
 export default function PlayerHand({
   cards,
   selectedCardId,
+  selectedCardIds,
   legalCardIds = null,
   onSelectCard,
   fitWidth,
@@ -94,6 +97,9 @@ export default function PlayerHand({
             >
               {group.cards.map((card, index) => {
                 const illegal = legalCardIds !== null && !legalCardIds.has(card.id);
+                const selected = selectedCardIds
+                  ? selectedCardIds.has(card.id)
+                  : selectedCardId === card.id;
                 return (
                   <div
                     key={card.id}
@@ -106,7 +112,7 @@ export default function PlayerHand({
                     <CardComponent
                       card={card}
                       small={true}
-                      selected={selectedCardId === card.id}
+                      selected={selected}
                       onClick={!illegal && onSelectCard ? () => onSelectCard(card) : undefined}
                     />
                   </div>

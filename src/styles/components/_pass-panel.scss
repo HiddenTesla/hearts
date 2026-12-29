@@ -1,0 +1,36 @@
+// ============================================================
+// PassPanel —— BEM: .pass-panel / .pass-panel__element / --modifier
+// ============================================================
+
+@use '../tokens' as *;
+
+.pass-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 26px;
+  border-radius: 12px;
+  background: rgba(12, 30, 16, 0.9);
+  border: 1.5px solid $panel-border-gold;
+  box-shadow: $panel-shadow;
+  color: $text-on-dark;
+  text-align: center;
+}
+
+.pass-panel__title {
+  font-size: 20px;
+  font-weight: 700;
+  color: $color-gold;
+}
+
+.pass-panel__text {
+  font-size: 14px;
+  color: $text-on-dark-muted;
+}
+
+.pass-panel__count {
+  font-size: 14px;
+  font-weight: 700;
+  color: $color-gold;
+}

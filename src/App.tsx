@@ -1,13 +1,21 @@
 // ============================================================
 // 根组件 —— 红心大战主界面
-// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）、
+// 已实现发牌、传牌（3 张，按局数循环方向）与收牌确认、出牌合法性
+// （首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）、
 // 墩大小判定、计分（penalty point）、累计得分与整场终局（达到终局线）。
 // 页面载入时不自动开局：点「新的一场」选终局线后才发牌。
 // ============================================================
 
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { aiChooseCard } from "./core/ai.ts";
+import { aiChooseCard, aiChoosePass } from "./core/ai.ts";
 import { deal } from "./core/deck.ts";
+import {
+  PASS_COUNT,
+  PASS_DIRECTION_NAME_ZH,
+  applyPass,
+  passDirectionForRound,
+  passReceiver,
+} from "./core/pass.ts";
 import {
   type PlayState,
   collectTrick,
@@ -36,7 +44,7 @@ import {
 } from "./core/types.ts";
 import { useUiScale } from "./hooks/useUiScale.ts";
 import { SPEED_MULTIPLIERS } from "./utils/speed.ts";
-import { type UndoSnapshot } from "./app/types.ts";
+import { type PassPhase, type ReceivedPhase, type UndoSnapshot } from "./app/types.ts";
 import { animatePlayedCards, animateTrickToWinner } from "./app/cardAnimation.ts";
 import MenuBar from "./components/MenuBar.tsx";
 import StatusPanel from "./components/StatusPanel.tsx";
@@ -44,6 +52,8 @@ import OpponentHand from "./components/OpponentHand.tsx";
 import PlayerHand from "./components/PlayerHand.tsx";
 import TrickArea from "./components/TrickArea.tsx";
 import PlayBar from "./components/PlayBar.tsx";
+import PassPanel from "./components/PassPanel.tsx";
+import ReceivedPanel from "./components/ReceivedPanel.tsx";
 import ScoreBoard from "./components/ScoreBoard.tsx";
 import RulesDialog from "./components/RulesDialog.tsx";
 import ScoreHistoryDialog from "./components/ScoreHistoryDialog.tsx";
@@ -57,8 +67,14 @@ const EMPTY_HAND: Card[] = [];
 
 export default function App() {
   const uiStyle = useUiScale();
-  /** 当前这一局；null = 还没开局（页面载入时不自动开局） */
+  /** 当前这一局；null = 还没开局（或正在传牌阶段） */
   const [playState, setPlayState] = useState<PlayState | null>(null);
+  /** 传牌阶段：发牌后、出牌前等待本方选 3 张牌；null = 不在传牌阶段 */
+  const [passPhase, setPassPhase] = useState<PassPhase | null>(null);
+  /** 传牌阶段本方选中的牌 id（最多 PASS_COUNT 张，按点击顺序） */
+  const [passSelection, setPassSelection] = useState<string[]>([]);
+  /** 收牌确认阶段：传牌完成后标出收到的 3 张牌，确认后才开始出牌 */
+  const [receivedPhase, setReceivedPhase] = useState<ReceivedPhase | null>(null);
   /** 终局线：任一家的累计 penalty point 达到它，整场结束 */
   const [targetScore, setTargetScore] = useState(DEFAULT_TARGET_PENALTY);
   /** 「新的一场」弹窗是否打开 */
@@ -165,16 +181,31 @@ export default function App() {
     [matchOver, totals],
   );
 
-  /** 开始新的一场：清空计分版、采用新的终局线并重新发牌 */
+  /** 开始一局：发牌；本局需要传牌则先进入传牌阶段，否则直接开始出牌 */
+  const beginRound = useCallback((roundNumber: number) => {
+    const hands = deal();
+    const direction = passDirectionForRound(roundNumber);
+    setHistory([]);
+    setSelectedCardId(null);
+    setPassSelection([]);
+    setReceivedPhase(null);
+    setAnimatingCardIds(new Set());
+    if (direction === null) {
+      setPassPhase(null);
+      setPlayState(createPlayState(hands));
+      return;
+    }
+    setPlayState(null);
+    setPassPhase({ round: roundNumber, direction, hands });
+  }, []);
+
+  /** 开始新的一场：清空计分版、采用新的终局线，从第 1 局重新开始 */
   const startMatch = useCallback((target: number) => {
     setTargetScore(target);
     setRoundRecords([]);
-    setPlayState(createPlayState(deal()));
-    setHistory([]);
-    setSelectedCardId(null);
-    setAnimatingCardIds(new Set());
     setNewGameOpen(false);
-  }, []);
+    beginRound(1);
+  }, [beginRound]);
 
   /** 下一局：本局归档进计分版，同场继续（累计不清零） */
   const nextRound = useCallback(() => {
@@ -185,11 +216,9 @@ export default function App() {
         { round: prev.length + 1, points, sweep, sweepPlayer },
       ]);
     }
-    setPlayState(createPlayState(deal()));
-    setHistory([]);
-    setSelectedCardId(null);
-    setAnimatingCardIds(new Set());
-  }, [playState, penalty]);
+    // 当前局已归档进 roundRecords，下一局是本场的第 roundRecords.length + 2 局
+    beginRound(roundRecords.length + 2);
+  }, [playState, penalty, roundRecords.length, beginRound]);
 
   // ---- AI 出牌：轮到非本方时自动打一张 ----
   useEffect(() => {
@@ -199,7 +228,7 @@ export default function App() {
       if (playState.hands[player].length === 0) return;
       const card = aiChooseCard(legalCards(playState, player));
       // 压入撤销点（AI 出牌前的状态）
-      setHistory(prev => [...prev, { manual: false, state: playState }]);
+      setHistory(prev => [...prev, { kind: "play", manual: false, state: playState }]);
       animatePlayedCards(player, [card], setAnimatingCardIds);
       setPlayState(prev => (prev ? playCard(prev, player, card) : prev));
     }, gameDelay(AI_DELAY_MS));
@@ -231,7 +260,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playState, trickComplete, gameSpeed]);
 
-  const hand = playState ? playState.hands[HUMAN] : EMPTY_HAND;
+  /** 当前展示的四家手牌：传牌 / 收牌确认阶段用手牌快照，出牌阶段用 playState 的手牌 */
+  const shownHands = playState
+    ? playState.hands
+    : passPhase
+      ? passPhase.hands
+      : receivedPhase
+        ? receivedPhase.hands
+        : null;
+  const hand = shownHands ? shownHands[HUMAN] : EMPTY_HAND;
   const selectedCard = useMemo(
     () => hand.find(card => card.id === selectedCardId) ?? null,
     [hand, selectedCardId],
@@ -269,6 +306,7 @@ export default function App() {
     if (!playState || !selectedCard || !canPlay) return;
     // 压入撤销点（玩家出牌前的状态）；记录打出的牌，撤销后自动选中
     setHistory(prev => [...prev, {
+      kind: "play",
       manual: true,
       played: [selectedCard],
       state: playState,
@@ -278,18 +316,68 @@ export default function App() {
     setSelectedCardId(null);
   };
 
-  /** 这个快照恢复后，是不是轮到本方（玩家）出牌 */
-  function isHumanTurnSnapshot(snap: UndoSnapshot): boolean {
+  /** 传牌阶段：点击手牌选中 / 取消选中，最多选 PASS_COUNT 张 */
+  const handlePassSelect = (card: Card) => {
+    setPassSelection(prev => {
+      if (prev.includes(card.id)) return prev.filter(id => id !== card.id);
+      if (prev.length >= PASS_COUNT) return prev;
+      return [...prev, card.id];
+    });
+  };
+
+  /**
+   * 确认传牌：四家同时各选出 3 张牌交换。
+   * 本方按选中的 3 张；其余三家由 AI 从各自发到的手牌里挑。
+   * 因为四家都是同时选的，别人传来的牌不会再被传出去。
+   */
+  const handlePass = () => {
+    if (!passPhase || passSelection.length !== PASS_COUNT) return;
+    const humanCards = passPhase.hands[HUMAN];
+    const humanPicks = passSelection
+      .map(id => humanCards.find(card => card.id === id))
+      .filter((card): card is Card => card !== undefined);
+    if (humanPicks.length !== PASS_COUNT) return;
+
+    const picks = {
+      [Pos.South]: humanPicks,
+      [Pos.West]: aiChoosePass(passPhase.hands[Pos.West]),
+      [Pos.North]: aiChoosePass(passPhase.hands[Pos.North]),
+      [Pos.East]: aiChoosePass(passPhase.hands[Pos.East]),
+    };
+    const passedHands = applyPass(passPhase.hands, picks, passPhase.direction);
+    // 压入撤销点（传牌前的状态）：撤销后回到传牌阶段，可重新选 3 张牌
+    setHistory(prev => [...prev, { kind: "pass", state: passPhase }]);
+    // 收到的牌 = 传牌后拿到、传牌前不在自己手里的牌
+    const beforeIds = new Set(passPhase.hands[HUMAN].map(card => card.id));
+    const receivedIds = passedHands[HUMAN]
+      .filter(card => !beforeIds.has(card.id))
+      .map(card => card.id);
+    setPassPhase(null);
+    setPassSelection([]);
+    setReceivedPhase({ hands: passedHands, receivedIds });
+  };
+
+  /** 收牌确认：看过并确认收到的 3 张牌后，才开始出牌 */
+  const handleConfirmReceived = () => {
+    if (!receivedPhase) return;
+    setReceivedPhase(null);
+    setPlayState(createPlayState(receivedPhase.hands));
+  };
+
+  /**
+   * 撤销点：恢复到该快照后是一个由本方决策的阶段：
+   * - 传牌快照（回到重新选 3 张牌）；
+   * - 本方回合的出牌快照（回到上一次本方出牌之前，中间 AI 的出牌一并撤回）。
+   */
+  function isUndoTargetSnapshot(snap: UndoSnapshot): boolean {
+    if (snap.kind === "pass") return true;
     return snap.state.turn === HUMAN;
   }
 
-  /**
-   * 撤销目标：从 history 末尾向前找最近一个「恢复后轮到本方出牌」的快照。
-   * 也就是回到上一次本方出牌之前（中间 AI 的出牌一并撤回）。
-   */
+  /** 撤销目标：从 history 末尾向前找最近一个撤销点 */
   function resolveUndo(): { idx: number; steps: number } | null {
     for (let i = history.length - 1; i >= 0; i--) {
-      if (isHumanTurnSnapshot(history[i])) {
+      if (isUndoTargetSnapshot(history[i])) {
         return { idx: i, steps: history.length - i };
       }
     }
@@ -297,16 +385,30 @@ export default function App() {
   }
 
   const undoTarget = resolveUndo();
-  const undoTitle = !undoTarget
+  const undoTargetSnap = undoTarget ? history[undoTarget.idx] : null;
+  const undoTitle = !undoTarget || !undoTargetSnap
     ? "暂无可撤销的操作"
-    : `撤销 ${undoTarget.steps} 步，回到上一次你出牌之前`;
+    : undoTargetSnap.kind === "pass"
+      ? `撤销 ${undoTarget.steps} 步，回到传牌（重新选 3 张牌）`
+      : `撤销 ${undoTarget.steps} 步，回到上一次你出牌之前`;
 
-  /** 撤销：回到上一次本方出牌的决策点（见 resolveUndo） */
+  /** 撤销：回到最近的决策点（传牌 / 上一次本方出牌之前，见 resolveUndo） */
   function undo() {
     if (!undoTarget) return;
     const snap = history[undoTarget.idx];
     if (!snap) return;
     setHistory(prev => prev.slice(0, undoTarget.idx));
+    if (snap.kind === "pass") {
+      // 撤销传牌：回到传牌阶段重新选牌（清空已选的 3 张）
+      setPlayState(null);
+      setReceivedPhase(null);
+      setPassPhase(snap.state);
+      setPassSelection([]);
+      setSelectedCardId(null);
+      return;
+    }
+    setPassPhase(null);
+    setReceivedPhase(null);
     setPlayState(snap.state);
     // 撤销回到出牌前：把刚打出的牌放回手牌后保持选中
     if (snap.manual && snap.played && snap.played.length > 0) {
@@ -325,16 +427,77 @@ export default function App() {
     ? `${SUIT_SYMBOL[selectedCard.suit]} ${RANK_NAME[selectedCard.rank]}`
     : null;
 
+  // ---- 传牌阶段派生值 ----
+  /** 本方（南家）本局把牌传给谁 */
+  const passTarget = passPhase ? passReceiver(HUMAN, passPhase.direction) : null;
+  /** 本方是否已选满 PASS_COUNT 张牌，可以确认传牌 */
+  const canPass = passPhase !== null && passSelection.length === PASS_COUNT;
+  /** 传牌阶段选中的牌 id 集合（多选高亮） */
+  const passSelectedIds = useMemo(() => new Set(passSelection), [passSelection]);
+
+  /** 收牌确认阶段：收到的 3 张牌（中央面板展示用） */
+  const receivedCards = useMemo(() => {
+    if (!receivedPhase) return [];
+    const receivedHand = receivedPhase.hands[HUMAN];
+    return receivedPhase.receivedIds
+      .map(id => receivedHand.find(card => card.id === id))
+      .filter((card): card is Card => card !== undefined);
+  }, [receivedPhase]);
+  /** 收牌确认阶段高亮的牌 id 集合（手牌里标出收到的 3 张） */
+  const receivedSelectedIds = useMemo(
+    () => new Set(receivedPhase ? receivedPhase.receivedIds : []),
+    [receivedPhase],
+  );
+
+  /** 底部出牌栏的标题 / 提示（传牌 / 收牌确认 / 出牌阶段切换） */
+  let barTitle: string;
+  let barHint: string;
+  if (passPhase && passTarget) {
+    barTitle = "传牌";
+    barHint = passSelection.length === PASS_COUNT
+      ? `已选 ${PASS_COUNT} 张，点「传牌」交给${POSITION_NAME_ZH[passTarget]}家`
+      : `请选 ${PASS_COUNT} 张牌传给${PASS_DIRECTION_NAME_ZH[passPhase.direction]}的`
+        + `${POSITION_NAME_ZH[passTarget]}家（已选 ${passSelection.length} / ${PASS_COUNT}）`;
+  }
+  else if (receivedPhase) {
+    barTitle = "收牌完成";
+    barHint = `这是你收到的 ${PASS_COUNT} 张牌（已标出），确认后开始出牌`;
+  }
+  else if (playState?.over) {
+    barTitle = matchOver ? "整场结束" : "本局结束";
+    barHint = matchOver ? "点击「新的一场」重新开始" : "点击「下一局」继续本场";
+  }
+  else if (trickComplete) {
+    barTitle = "收墩中…";
+    barHint = "本墩已出齐，牌飞向赢墩者…";
+  }
+  else if (humanTurn) {
+    barTitle = "轮到你出牌";
+    barHint = selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌";
+  }
+  else {
+    barTitle = `${POSITION_NAME_ZH[playState ? playState.turn : HUMAN]}出牌中…`;
+    barHint = "等待其他玩家出牌…";
+  }
+
   /**
-   * 增强鼠标右键：右键 = 点「出牌」。
+   * 增强鼠标右键：右键 = 点「出牌」（传牌阶段 = 点「传牌」，收牌确认阶段 = 点「开始出牌」）。
    * 开关打开时屏蔽浏览器右键菜单（弹窗里也只屏蔽，不触发动作）；
-   * 只在「轮到自己且已选牌」时生效，其余时候右键什么也不做。
+   * 只在轮到自己且已选牌（或已选满 3 张传牌 / 收牌确认）时生效，其余时候右键什么也不做。
    */
   function handleContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
     if (!rightClickConfirm) return;
     event.preventDefault();
     const target = event.target;
     if (target instanceof Element && target.closest(".dialog-mask")) {
+      return;
+    }
+    if (passPhase) {
+      if (canPass) handlePass();
+      return;
+    }
+    if (receivedPhase) {
+      handleConfirmReceived();
       return;
     }
     if (humanTurn && selectedCard) {
@@ -354,25 +517,27 @@ export default function App() {
         onChangeRightClick={setRightClickConfirm}
       />
 
-      {playState
+      {shownHands
         ? (
           <>
-            <StatusPanel
-              trickNumber={playState.trick.number}
-              turn={playState.turn}
-              remaining={remainingCounts(playState)}
-              over={playState.over}
-              trickComplete={trickComplete}
-              target={targetScore}
-              penalty={penalty.points}
-            />
+            {playState && (
+              <StatusPanel
+                trickNumber={playState.trick.number}
+                turn={playState.turn}
+                remaining={remainingCounts(playState)}
+                over={playState.over}
+                trickComplete={trickComplete}
+                target={targetScore}
+                penalty={penalty.points}
+              />
+            )}
 
             <div className="stage">
               {/* ---- 顶部：北家 ---- */}
               <div className="stage__north">
                 <OpponentHand
                   position={Pos.North}
-                  cards={playState.hands[Pos.North]}
+                  cards={shownHands[Pos.North]}
                   faceUp={visibility[Pos.North]}
                   onToggleVisibility={() => toggleVisibility(Pos.North)}
                 />
@@ -383,20 +548,35 @@ export default function App() {
                 <div className="table__west">
                   <OpponentHand
                     position={Pos.West}
-                    cards={playState.hands[Pos.West]}
+                    cards={shownHands[Pos.West]}
                     faceUp={visibility[Pos.West]}
                     onToggleVisibility={() => toggleVisibility(Pos.West)}
                   />
                 </div>
 
                 <div className="table__center">
-                  <TrickArea
-                    trick={playState.trick}
-                    turn={playState.turn}
-                    over={playState.over}
-                    lastWinner={lastTrick?.winner ?? null}
-                    animatingCardIds={animatingCardIds}
-                  />
+                  {playState
+                    ? (
+                      <TrickArea
+                        trick={playState.trick}
+                        turn={playState.turn}
+                        over={playState.over}
+                        lastWinner={lastTrick?.winner ?? null}
+                        animatingCardIds={animatingCardIds}
+                      />
+                    )
+                    : passPhase && passTarget
+                      ? (
+                        <PassPanel
+                          round={passPhase.round}
+                          direction={passPhase.direction}
+                          receiver={passTarget}
+                          selectedCount={passSelection.length}
+                        />
+                      )
+                      : receivedPhase && (
+                        <ReceivedPanel received={receivedCards} />
+                      )}
                   <div className="action-row">
                     <button
                       type="button"
@@ -408,7 +588,7 @@ export default function App() {
                       ↩ 撤销{undoTarget ? `（${undoTarget.steps}）` : ""}
                     </button>
                   </div>
-                  {playState.over && (
+                  {playState && playState.over && (
                     <div className="game-over">
                       {matchOver
                         ? (
@@ -465,7 +645,7 @@ export default function App() {
                 <div className="table__east">
                   <OpponentHand
                     position={Pos.East}
-                    cards={playState.hands[Pos.East]}
+                    cards={shownHands[Pos.East]}
                     faceUp={visibility[Pos.East]}
                     onToggleVisibility={() => toggleVisibility(Pos.East)}
                   />
@@ -476,33 +656,32 @@ export default function App() {
               <div className="bottom-area" ref={bottomRef}>
                 <div className="center-row center-row--playbar">
                   <PlayBar
-                    title={playState.over
-                      ? (matchOver ? "整场结束" : "本局结束")
-                      : trickComplete
-                        ? "收墩中…"
-                        : humanTurn
-                          ? "轮到你出牌"
-                          : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
-                    hint={playState.over
-                      ? (matchOver
-                        ? "点击「新的一场」重新开始"
-                        : "点击「下一局」继续本场")
-                      : trickComplete
-                        ? "本墩已出齐，牌飞向赢墩者…"
-                        : humanTurn
-                          ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
-                          : "等待其他玩家出牌…"}
-                    canPlay={canPlay}
-                    onPlay={handlePlay}
-                    onClear={() => setSelectedCardId(null)}
+                    title={barTitle}
+                    hint={barHint}
+                    canPlay={passPhase ? canPass : receivedPhase ? true : canPlay}
+                    playLabel={passPhase ? "传牌" : receivedPhase ? "开始出牌" : "出牌"}
+                    canClear={!receivedPhase}
+                    onPlay={passPhase ? handlePass : receivedPhase ? handleConfirmReceived : handlePlay}
+                    onClear={passPhase
+                      ? () => setPassSelection([])
+                      : () => setSelectedCardId(null)}
                   />
                 </div>
                 <div className="hand-row" data-player-hand={HUMAN}>
                   <PlayerHand
                     cards={hand}
-                    selectedCardId={selectedCardId}
-                    legalCardIds={legalCardIds}
-                    onSelectCard={handleSelectCard}
+                    selectedCardId={passPhase || receivedPhase ? null : selectedCardId}
+                    selectedCardIds={passPhase
+                      ? passSelectedIds
+                      : receivedPhase
+                        ? receivedSelectedIds
+                        : undefined}
+                    legalCardIds={passPhase || receivedPhase ? null : legalCardIds}
+                    onSelectCard={passPhase
+                      ? handlePassSelect
+                      : receivedPhase
+                        ? undefined
+                        : handleSelectCard}
                     fitWidth={handWidth}
                   />
                 </div>
@@ -537,7 +716,10 @@ export default function App() {
       <NewGameDialog
         open={newGameOpen}
         initialTarget={targetScore}
-        hasProgress={rounds.length > 0 || (playState !== null && !playState.over)}
+        hasProgress={rounds.length > 0
+          || passPhase !== null
+          || receivedPhase !== null
+          || (playState !== null && !playState.over)}
         onCancel={() => setNewGameOpen(false)}
         onStart={startMatch}
       />

@@ -19,6 +19,10 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
             <div className="rules-dialog__text">
               一副牌（无大小王），四家各 13 张；每墩每人出一张牌；
               出牌顺序为顺时针：南 → 西 → 北 → 东。
+              传牌：每局发牌完毕、出牌之前，四家同时各选 3 张牌传给指定方位；
+              第 1 局传左边、第 2 局传右边、第 3 局传对面、第 4 局不传牌，
+              按这 4 局循环。四家是同时选牌的，别人传来的牌不会被再传出去。
+              传牌完成后，手牌中标出的 3 张就是你收到的牌，确认后才开始出牌。
               首墩由持有草花 2 的玩家领出，且必须出草花 2。
               跟牌时，若手中有领出者的花色，必须出该花色；若没有，可出任意一张。
               首墩不可出黑桃 Q 或任意红桃，除非别无选择。
@@ -33,13 +37,15 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
               整场：开始前先选「终局线」（默认 100，可选 150 或自定义，下限 50，不封顶）。
               每局结束时，若任一家的累计 penalty point 达到终局线，整场结束，
               累计最低者获胜（并列则同为赢家）。页面载入时不自动开局。
-              支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前。
+              支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前；
+              传牌也可撤销：传牌后（收牌确认中）或开始出牌后，撤销可回到传牌阶段重新选牌。
             </div>
           </div>
           <div className="rules-dialog__item">
             <div className="rules-dialog__name">暂未实现</div>
             <div className="rules-dialog__text">
-              过牌（pass 3 张）等开局规则。
+              AI 策略目前很朴素：传牌优先传走黑桃 Q 与红心 / 高点数牌，
+              出牌只出点数最小的合法牌，尚未按局面做更细的取舍。
             </div>
           </div>
         </div>
