@@ -45,6 +45,24 @@ export default function App() {
   const [gameSpeed, setGameSpeed] = useState(3);
   /** 增强鼠标右键：右键 = 点「出牌」，同时屏蔽浏览器右键菜单 */
   const [rightClickConfirm, setRightClickConfirm] = useState(true);
+  /**
+   * 各家手牌的显示 / 隐藏：对手默认只看牌背，点「显示」可翻开验看。
+   * 南家（本方手牌）始终明牌，不参与切换（同 shengji）。
+   */
+  const [visibility, setVisibility] = useState<Record<Pos, boolean>>({
+    [Pos.South]: true,
+    [Pos.West]: false,
+    [Pos.North]: false,
+    [Pos.East]: false,
+  });
+
+  /** 切换某家手牌的显示 / 隐藏 */
+  function toggleVisibility(pos: Pos) {
+    setVisibility(prev => ({
+      ...prev,
+      [pos]: !prev[pos],
+    }));
+  }
 
   const gameDelay = (baseMs: number) =>
     Math.round(baseMs * SPEED_MULTIPLIERS[gameSpeed - 1]);
@@ -194,13 +212,23 @@ export default function App() {
       <div className="stage">
         {/* ---- 顶部：北家 ---- */}
         <div className="stage__north">
-          <OpponentHand position={Pos.North} cards={playState.hands[Pos.North]} />
+          <OpponentHand
+            position={Pos.North}
+            cards={playState.hands[Pos.North]}
+            faceUp={visibility[Pos.North]}
+            onToggleVisibility={() => toggleVisibility(Pos.North)}
+          />
         </div>
 
         {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
         <div className="table">
           <div className="table__west">
-            <OpponentHand position={Pos.West} cards={playState.hands[Pos.West]} />
+            <OpponentHand
+              position={Pos.West}
+              cards={playState.hands[Pos.West]}
+              faceUp={visibility[Pos.West]}
+              onToggleVisibility={() => toggleVisibility(Pos.West)}
+            />
           </div>
 
           <div className="table__center">
@@ -235,7 +263,12 @@ export default function App() {
           </div>
 
           <div className="table__east">
-            <OpponentHand position={Pos.East} cards={playState.hands[Pos.East]} />
+            <OpponentHand
+              position={Pos.East}
+              cards={playState.hands[Pos.East]}
+              faceUp={visibility[Pos.East]}
+              onToggleVisibility={() => toggleVisibility(Pos.East)}
+            />
           </div>
         </div>
 

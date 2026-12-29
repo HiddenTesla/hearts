@@ -4,7 +4,8 @@
 // ============================================================
 
 import { useMemo } from "react";
-import { type Card, Suit, SUIT_SYMBOL, SUIT_DISPLAY_ORDER } from "../core/types.ts";
+import { type Card, Suit, SUIT_SYMBOL } from "../core/types.ts";
+import { type CardGroup, groupCardsBySuit } from "../core/card.ts";
 import { cssVars } from "../utils/cssVars.ts";
 import CardComponent from "./CardComponent.tsx";
 
@@ -38,28 +39,13 @@ const GROUP_COLORS: Record<Suit, string> = {
   [Suit.Diamond]: "#ffb74d",
 };
 
-/** 一个花色分组 */
-interface CardGroup {
-  suit: Suit;
-  cards: Card[];
-}
-
 export default function PlayerHand({
   cards,
   selectedCardId,
   onSelectCard,
   fitWidth,
 }: PlayerHandProps) {
-  const groups = useMemo<CardGroup[]>(() => {
-    return SUIT_DISPLAY_ORDER
-      .map(suit => ({
-        suit,
-        cards: cards
-          .filter(card => card.suit === suit)
-          .sort((a, b) => a.rank - b.rank),
-      }))
-      .filter(group => group.cards.length > 0);
-  }, [cards]);
+  const groups = useMemo<CardGroup[]>(() => groupCardsBySuit(cards), [cards]);
 
   /** 按可用宽度收紧步长，保证所有牌都能看到 */
   const step = useMemo(() => {

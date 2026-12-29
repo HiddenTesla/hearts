@@ -51,7 +51,7 @@
   }
 }
 
-/* ---- 方位标签 ---- */
+/* ---- 方位 + 显示 / 隐藏 ---- */
 .label-row {
   display: flex;
   align-items: center;
@@ -63,4 +63,73 @@
   font-size: 16px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.75);
+}
+
+.label-row__toggle {
+  padding: 3px 9px;
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  background: transparent;
+
+  &--on {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+/* ---- 东 / 西家翻开：按花色分列 ---- */
+.side-columns {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  user-select: none;
+}
+
+.side-columns__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.side-columns__cols {
+  display: flex;
+  flex-direction: row;
+  gap: 3px;
+}
+
+.side-columns__col {
+  position: relative;
+  width: var(--side-col-width, 67.45px);
+  height: var(--col-height, 0);
+}
+
+.side-columns__card {
+  position: absolute;
+  top: calc(var(--card-index, 0) * var(--side-step, 42px));
+  z-index: var(--card-index, 0);
+  transition: transform 0.15s, filter 0.15s;
+}
+
+/* 花色分组标签（东 / 西家翻开时每列顶部） */
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--group-color, #fff);
+}
+
+.group-label__count {
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
 }

@@ -14,6 +14,11 @@ interface CardComponentProps {
   small?: boolean;
   /** 额外缩放（1 = 不缩放） */
   scale?: number;
+  /**
+   * 花色显示在点数右侧（东 / 西家竖排翻开时只露出牌顶一小条，
+   * 花色在点数下方会看不见）
+   */
+  inlineSuit?: boolean;
   onClick?: () => void;
   style?: CSSProperties;
 }
@@ -116,9 +121,10 @@ function CardBack() {
 }
 
 /** 标准牌面 —— 左上角点数 + 花色，中央大花色 */
-function NormalFace({ card, small }: {
+function NormalFace({ card, small, inlineSuit }: {
   card: Card;
   small?: boolean;
+  inlineSuit?: boolean;
 }) {
   const color = cardColor(card.suit);
   const rankName = RANK_NAME[card.rank];
@@ -130,6 +136,11 @@ function NormalFace({ card, small }: {
   const cornerX = 12;
   const rankY = 26;
   const suitY = 43;
+  // 紧凑模式（花色在点数右侧）
+  const inlineRankSize = small ? 22 : 20;
+  const inlineSuitSize = small ? 17 : 15;
+  const inlineY = 21;
+  const inlineSuitX = rankName.length > 1 ? 45 : 32;
 
   return (
     <g>
@@ -144,17 +155,44 @@ function NormalFace({ card, small }: {
         stroke="#ccc"
         strokeWidth={1}
       />
-      <text
-        x={cornerX}
-        y={rankY}
-        fontSize={rankSize}
-        fill={color}
-        fontWeight="bold"
-        fontFamily="Arial, sans-serif"
-      >
-        {rankName}
-      </text>
-      <SuitSymbol suit={card.suit} x={cornerX + 8} y={suitY} size={suitCornerSize} />
+      {inlineSuit
+        ? (
+          <>
+            {/* 紧凑模式：点数与花色同一行（东 / 西家竖排只露出牌顶一条） */}
+            <text
+              x={7}
+              y={inlineY}
+              fontSize={inlineRankSize}
+              fill={color}
+              fontWeight="bold"
+              dominantBaseline="central"
+              fontFamily="Arial, sans-serif"
+            >
+              {rankName}
+            </text>
+            <SuitSymbol
+              suit={card.suit}
+              x={inlineSuitX}
+              y={inlineY}
+              size={inlineSuitSize}
+            />
+          </>
+        )
+        : (
+          <>
+            <text
+              x={cornerX}
+              y={rankY}
+              fontSize={rankSize}
+              fill={color}
+              fontWeight="bold"
+              fontFamily="Arial, sans-serif"
+            >
+              {rankName}
+            </text>
+            <SuitSymbol suit={card.suit} x={cornerX + 8} y={suitY} size={suitCornerSize} />
+          </>
+        )}
       <text
         x={CARD_WIDTH / 2}
         y={CARD_HEIGHT / 2 + 2}
@@ -198,6 +236,7 @@ export default function CardComponent({
   selected = false,
   small = false,
   scale,
+  inlineSuit = false,
   onClick,
   style,
 }: CardComponentProps) {
@@ -218,7 +257,9 @@ export default function CardComponent({
       style={style}
       onClick={onClick}
     >
-      {faceUp ? <NormalFace card={card} small={small} /> : <CardBack />}
+      {faceUp
+        ? <NormalFace card={card} small={small} inlineSuit={inlineSuit} />
+        : <CardBack />}
     </svg>
   );
 }

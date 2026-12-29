@@ -41,6 +41,8 @@
   display: flex;
   justify-content: center;
   padding: 6px 12px 0;
+  /* 固定高度（= 北家翻开时的高度）：显示 / 隐藏切换时牌桌位置不跳动 */
+  min-height: 165px;
 }
 
 /* ---- 牌桌：西家 + 中央 + 东家 ---- */
