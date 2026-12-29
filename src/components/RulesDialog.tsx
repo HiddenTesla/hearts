@@ -28,7 +28,8 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
               计分（penalty point）：每张红心计 1 分，黑桃 Q 计 13 分，其余牌不计分；
               赢下一墩的人获得该墩的全部 penalty point。
               特例：若某人赢下黑桃 Q 与全部 13 张红心，其得 0 分，其余三家各得 26 分。
-              目前只结算一局之内的 penalty point，不做跨局累计。
+              每局结束后各家的 penalty point 会逐局累计：「查看 → 计分版」按局列出本局分与
+              该局结束时的累计得分，方便看谁从何时开始领先或落后。
               支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前。
             </div>
           </div>

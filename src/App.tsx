@@ -15,7 +15,11 @@ import {
   playCard,
   remainingCounts,
 } from "./core/play.ts";
-import { computePenaltyPoints } from "./core/score.ts";
+import {
+  type RoundRecord,
+  computePenaltyPoints,
+  sumPenaltyPoints,
+} from "./core/score.ts";
 import {
   type Card,
   HUMAN,
@@ -36,6 +40,7 @@ import TrickArea from "./components/TrickArea.tsx";
 import PlayBar from "./components/PlayBar.tsx";
 import ScoreBoard from "./components/ScoreBoard.tsx";
 import RulesDialog from "./components/RulesDialog.tsx";
+import ScoreHistoryDialog from "./components/ScoreHistoryDialog.tsx";
 
 /** AI 出牌间隔（ms） */
 const AI_DELAY_MS = 650;
@@ -47,6 +52,10 @@ export default function App() {
   const [history, setHistory] = useState<UndoSnapshot[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  /** 计分版弹窗（查看 → 计分版）是否打开 */
+  const [scoreHistoryOpen, setScoreHistoryOpen] = useState(false);
+  /** 已翻篇的各局计分记录（累计得分的来源） */
+  const [roundRecords, setRoundRecords] = useState<RoundRecord[]>([]);
   /** 正在播放收墩飞行动画的牌 id */
   const [animatingCardIds, setAnimatingCardIds] = useState<Set<string>>(new Set());
   /** 游戏速度档位（1..5）：越小倍率越快，控制 AI 出牌间隔 */
@@ -88,13 +97,6 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
-  const newGame = useCallback(() => {
-    setPlayState(createPlayState(deal()));
-    setHistory([]);
-    setSelectedCardId(null);
-    setAnimatingCardIds(new Set());
-  }, []);
-
   const trickComplete = isTrickComplete(playState);
 
   /**
@@ -111,6 +113,42 @@ export default function App() {
 
   /** 本局各家的 penalty point（红心 1 分 / 黑桃 Q 13 分，赢墩者获得该墩全部分） */
   const penalty = useMemo(() => computePenaltyPoints(scoredTricks), [scoredTricks]);
+
+  /**
+   * 计分版：各局的计分记录。
+   * 已翻篇的记在 roundRecords；当前这局结束后（尚未点「新一局」）也会临时算作一局，
+   * 这样终局浮层与计分版都能看到本局，且撤回到局中时它会自动消失（不会重复计分）。
+   */
+  const rounds = useMemo<RoundRecord[]>(() => {
+    if (!playState.over) return roundRecords;
+    return [
+      ...roundRecords,
+      {
+        round: roundRecords.length + 1,
+        points: penalty.points,
+        sweep: penalty.sweep,
+        sweepPlayer: penalty.sweepPlayer,
+      },
+    ];
+  }, [roundRecords, playState.over, penalty]);
+
+  /** 各家累计 penalty point（含当前这局） */
+  const totals = useMemo(() => sumPenaltyPoints(rounds), [rounds]);
+
+  const newGame = useCallback(() => {
+    // 上一局已结束：先把它归档进计分版（累计分不清零）
+    if (playState.over) {
+      const { points, sweep, sweepPlayer } = penalty;
+      setRoundRecords(prev => [
+        ...prev,
+        { round: prev.length + 1, points, sweep, sweepPlayer },
+      ]);
+    }
+    setPlayState(createPlayState(deal()));
+    setHistory([]);
+    setSelectedCardId(null);
+    setAnimatingCardIds(new Set());
+  }, [playState.over, penalty]);
 
   // ---- AI 出牌：轮到非本方时自动打一张 ----
   useEffect(() => {
@@ -266,6 +304,7 @@ export default function App() {
       <MenuBar
         onNewGame={newGame}
         onViewRules={() => setRulesOpen(true)}
+        onViewScores={() => setScoreHistoryOpen(true)}
         gameSpeed={gameSpeed}
         onChangeSpeed={setGameSpeed}
         rightClickConfirm={rightClickConfirm}
@@ -330,6 +369,7 @@ export default function App() {
                 </div>
                 <ScoreBoard
                   points={penalty.points}
+                  totals={totals}
                   sweep={penalty.sweep}
                   sweepPlayer={penalty.sweepPlayer}
                 />
@@ -386,6 +426,12 @@ export default function App() {
       </div>
 
       <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <ScoreHistoryDialog
+        open={scoreHistoryOpen}
+        onClose={() => setScoreHistoryOpen(false)}
+        rounds={rounds}
+        totals={totals}
+      />
     </div>
   );
 }

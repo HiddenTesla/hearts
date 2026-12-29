@@ -114,3 +114,50 @@ export function computePenaltyPoints(tricks: Trick[]): PenaltySummary {
     sweepPlayer,
   };
 }
+
+/** 一局的计分记录（一行「计分版」） */
+export interface RoundRecord {
+  /** 局号（从 1 开始） */
+  round: number;
+  /** 各家本局的 penalty point */
+  points: PenaltyPoints;
+  /** 是否触发「黑桃 Q + 全部红心」特例 */
+  sweep: boolean;
+  /** 触发特例的那一家（未触发时为 null） */
+  sweepPlayer: PlayerPosition | null;
+}
+
+/** penalty point 表里的最高值（全 0 时为 0） */
+export function maxPenalty(points: PenaltyPoints): number {
+  return Math.max(...CLOCKWISE_ORDER.map(player => points[player]));
+}
+
+/** penalty point 表里的最低值（用于标出累计领先的一家） */
+export function minPenalty(points: PenaltyPoints): number {
+  return Math.min(...CLOCKWISE_ORDER.map(player => points[player]));
+}
+
+/** 把多局的 penalty point 累加起来（累计得分） */
+export function sumPenaltyPoints(rounds: RoundRecord[]): PenaltyPoints {
+  const totals = emptyPenaltyPoints();
+  for (const record of rounds) {
+    for (const player of CLOCKWISE_ORDER) {
+      totals[player] += record.points[player];
+    }
+  }
+  return totals;
+}
+
+/**
+ * 逐局累计：第 i 项 = 打完第 i + 1 局后各家的累计 penalty point。
+ * 用于计分版里「每局结束时的累计得分」。
+ */
+export function runningPenaltyPoints(rounds: RoundRecord[]): PenaltyPoints[] {
+  const totals = emptyPenaltyPoints();
+  return rounds.map(record => {
+    for (const player of CLOCKWISE_ORDER) {
+      totals[player] += record.points[player];
+    }
+    return { ...totals };
+  });
+}

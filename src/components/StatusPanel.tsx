@@ -4,7 +4,7 @@
 
 import { type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
 import { TRICK_COUNT } from "../core/play.ts";
-import { type PenaltyPoints } from "../core/score.ts";
+import { type PenaltyPoints, maxPenalty } from "../core/score.ts";
 
 interface StatusPanelProps {
   /** 当前墩号 */
@@ -37,7 +37,7 @@ export default function StatusPanel({
   penalty,
 }: StatusPanelProps) {
   // penalty point 最多的一家标出来（分越高越「输」）
-  const worst = Math.max(...ORDER.map(player => penalty[player]));
+  const worst = maxPenalty(penalty);
 
   return (
     <div className="status-panel">

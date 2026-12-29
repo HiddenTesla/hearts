@@ -11,6 +11,8 @@ interface MenuBarProps {
   onNewGame: () => void;
   /** 点击「游戏规则」 */
   onViewRules: () => void;
+  /** 点击「计分版」（各局得分与累计） */
+  onViewScores: () => void;
   /** 当前游戏速度档位（1..5） */
   gameSpeed: number;
   /** 选择速度档位（「选项 → 游戏速度」，不需要弹框） */
@@ -57,6 +59,7 @@ type SubmenuKey = "rightclick" | "speed";
 export default function MenuBar({
   onNewGame,
   onViewRules,
+  onViewScores,
   gameSpeed,
   onChangeSpeed,
   rightClickConfirm,
@@ -140,6 +143,9 @@ export default function MenuBar({
 
         {openMenu === "view" && (
           <div role="menu" className="menu-bar__dropdown">
+            <MenuItem onClick={() => closeThen(onViewScores)}>
+              计分版…
+            </MenuItem>
             <MenuItem onClick={() => closeThen(onViewRules)}>
               游戏规则…
             </MenuItem>

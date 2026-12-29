@@ -1,0 +1,118 @@
+// ============================================================
+// ScoreHistoryDialog —— 计分版：按局罗列各家 penalty point
+// 行 = 各局，列 = 四家（每家两列：本局 / 该局结束时的累计）。
+// ============================================================
+
+@use '../tokens' as *;
+
+.score-history-dialog {
+  width: min(760px, 94vw);
+}
+
+.score-history__hint {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $text-on-dark-muted;
+}
+
+.score-history__empty {
+  padding: 26px 0;
+  font-size: 14px;
+  text-align: center;
+  color: $text-on-dark-muted;
+}
+
+/* ---- 表格容器：窄屏时横向滚动 ---- */
+.score-history {
+  overflow-x: auto;
+  border: 1px solid $divider-on-dark;
+  border-radius: 8px;
+}
+
+.score-history__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 6px 12px;
+    text-align: center;
+    white-space: nowrap;
+    border-bottom: 1px solid $divider-on-dark;
+  }
+
+  thead th {
+    font-size: 11px;
+    font-weight: 500;
+    color: $text-on-dark-dim;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  thead .score-history__player-head {
+    font-size: 14px;
+    font-weight: 700;
+    color: $text-on-dark;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* 第一列（局号 / 累计）：横向滚动时固定在左侧，底色必须不透明 */
+  .score-history__round-head {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    text-align: left;
+    font-weight: 600;
+    color: $text-on-dark;
+    background: #13331d;
+  }
+
+  tbody tr:last-child th,
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tfoot th,
+  tfoot td {
+    font-weight: 700;
+    color: $text-on-dark;
+    background: #16371f;
+    border-top: 1px solid $divider-on-dark;
+    border-bottom: none;
+  }
+
+  /* 每一家之间的分隔线 */
+  .score-history__cell--group-start {
+    border-left: 1px solid $divider-on-dark;
+  }
+
+  /* 累计列比本局重一点 */
+  .score-history__cell--total {
+    font-weight: 600;
+  }
+
+  /* 该局累计最少（领先） */
+  .score-history__cell--lead {
+    font-weight: 700;
+    color: #7ee787;
+  }
+
+  /* 赢下黑桃 Q 与全部红心（本局 0 分） */
+  .score-history__cell--sweep {
+    font-weight: 700;
+    color: $color-gold;
+    text-decoration: underline dotted;
+  }
+}
+
+.score-history__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $color-gold;
+}
