@@ -1,6 +1,7 @@
 // ============================================================
 // 出牌状态机：墩 / 回合 / 顺时针轮转
-// 当前版本暂不实现「出牌合法性」与「大小判定」，任何牌都可出。
+// 规则：首墩由持 2♣ 者领出且必须出 2♣；有领出花色必须跟出，无则可出任意牌；
+// 本墩赢家为领出花色中点数最大者，并成为下一墩领出者。
 // ============================================================
 
 import {
@@ -8,6 +9,9 @@ import {
   type Hands,
   type PlayerPosition,
   PlayerPosition as Pos,
+  Rank,
+  Suit,
+  CLOCKWISE_ORDER,
   nextPlayer,
 } from "./types.ts";
 
@@ -46,18 +50,32 @@ export interface PlayState {
 /** 一局共 13 墩 */
 export const TRICK_COUNT = 13;
 
-/** 新开一局：南家先出（红心大战首墩由持 2♣ 的玩家出，此处暂由南家开墩） */
+/** 是否为草花 2（首墩指定要出的牌） */
+function isClubTwo(card: Card): boolean {
+  return card.suit === Suit.Club && card.rank === Rank.Two;
+}
+
+/** 找出手持草花 2 的玩家；找不到时退回南家（正常一副 52 张牌必然能找到） */
+function findClubTwoHolder(hands: Hands): PlayerPosition {
+  for (const player of CLOCKWISE_ORDER) {
+    if (hands[player].some(isClubTwo)) return player;
+  }
+  return Pos.South;
+}
+
+/** 新开一局：首墩由持有草花 2 的玩家领出 */
 export function createPlayState(hands: Hands): PlayState {
+  const leader = findClubTwoHolder(hands);
   return {
     hands,
     trick: {
       number: 1,
       plays: [],
-      leadPlayer: Pos.South,
+      leadPlayer: leader,
       winner: null,
     },
     tricks: [],
-    turn: Pos.South,
+    turn: leader,
     over: false,
   };
 }
@@ -68,17 +86,48 @@ export function isHandEmpty(hands: Hands, player: PlayerPosition): boolean {
 }
 
 /**
- * 本墩赢家 —— 暂用「点数最大者」占位。
- *
- * TODO(hearts): 正式规则应按「必须跟花色、同花色比点数」判定；
- * 当前阶段刻意不做大小判定，这里只保证一墩能收尾、下一墩有人先出。
+ * 本墩赢家：与领出者同花色（含领出者自己）的牌中点数最大者。
+ * plays 按出牌顺序排列，plays[0] 即领出牌。
  */
 export function trickWinner(plays: Play[]): PlayerPosition {
+  if (plays.length === 0) {
+    throw new Error("trickWinner: 本墩尚无出牌");
+  }
+  const leadSuit = plays[0].card.suit;
   let best = plays[0];
   for (const play of plays) {
+    if (play.card.suit !== leadSuit) continue;
     if (play.card.rank > best.card.rank) best = play;
   }
   return best.player;
+}
+
+/**
+ * 某家当前可出的牌：
+ * - 首墩领出：只能出草花 2；
+ * - 其他领出：任意一张；
+ * - 跟出：手中若有领出花色，必须出该花色；若没有，可出任意一张。
+ */
+export function legalCards(state: PlayState, player: PlayerPosition): Card[] {
+  const hand = state.hands[player];
+  if (hand.length === 0) return [];
+
+  if (state.trick.plays.length === 0) {
+    if (state.trick.number === 1) {
+      const clubTwo = hand.find(isClubTwo);
+      if (clubTwo) return [clubTwo];
+    }
+    return hand;
+  }
+
+  const leadSuit = state.trick.plays[0].card.suit;
+  const sameSuit = hand.filter(card => card.suit === leadSuit);
+  return sameSuit.length > 0 ? sameSuit : hand;
+}
+
+/** 某张牌是否是某家当前可合法打出的牌 */
+export function isLegalPlay(state: PlayState, player: PlayerPosition, card: Card): boolean {
+  return legalCards(state, player).some(c => c.id === card.id);
 }
 
 /**
@@ -86,6 +135,12 @@ export function trickWinner(plays: Play[]): PlayerPosition {
  * 4 张出齐则收墩，赢家成为下一墩的先手。
  */
 export function playCard(state: PlayState, player: PlayerPosition, card: Card): PlayState {
+  if (player !== state.turn) {
+    throw new Error("playCard: 尚未轮到该玩家出牌");
+  }
+  if (!isLegalPlay(state, player, card)) {
+    throw new Error("playCard: 该牌不符合当前出牌规则");
+  }
   const hands: Hands = {
     ...state.hands,
     [player]: state.hands[player].filter(c => c.id !== card.id),

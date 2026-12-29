@@ -14,6 +14,8 @@ interface PlayerHandProps {
   cards: Card[];
   /** 当前选中的牌 id */
   selectedCardId?: string | null;
+  /** 当前可合法打出的牌 id 集合；null 表示当前不做限制 */
+  legalCardIds?: ReadonlySet<string> | null;
   /** 点击选牌 */
   onSelectCard?: (card: Card) => void;
   /** 手牌区可用宽度（px）：超宽时自动收紧重叠步长 */
@@ -42,6 +44,7 @@ const GROUP_COLORS: Record<Suit, string> = {
 export default function PlayerHand({
   cards,
   selectedCardId,
+  legalCardIds = null,
   onSelectCard,
   fitWidth,
 }: PlayerHandProps) {
@@ -89,21 +92,26 @@ export default function PlayerHand({
                 "--hand-height": `${CARD_H}px`,
               })}
             >
-              {group.cards.map((card, index) => (
-                <div
-                  key={card.id}
-                  className="player-hand__card"
-                  style={cssVars({ "--card-index": index })}
-                  data-hand-card-id={card.id}
-                >
-                  <CardComponent
-                    card={card}
-                    small={true}
-                    selected={selectedCardId === card.id}
-                    onClick={onSelectCard ? () => onSelectCard(card) : undefined}
-                  />
-                </div>
-              ))}
+              {group.cards.map((card, index) => {
+                const illegal = legalCardIds !== null && !legalCardIds.has(card.id);
+                return (
+                  <div
+                    key={card.id}
+                    className={illegal
+                      ? "player-hand__card player-hand__card--illegal"
+                      : "player-hand__card"}
+                    style={cssVars({ "--card-index": index })}
+                    data-hand-card-id={card.id}
+                  >
+                    <CardComponent
+                      card={card}
+                      small={true}
+                      selected={selectedCardId === card.id}
+                      onClick={!illegal && onSelectCard ? () => onSelectCard(card) : undefined}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         );

@@ -69,5 +69,11 @@
   position: absolute;
   left: calc(var(--card-index, 0) * var(--hand-step, 34px));
   z-index: var(--card-index, 0);
-  transition: transform 0.15s, filter 0.15s;
+  transition: transform 0.15s, filter 0.15s, opacity 0.15s;
+}
+
+/* 当前不可出的牌：保持不透明（避免叠牌透出下层），仅降低亮度与饱和度区分 */
+.player-hand__card--illegal {
+  filter: saturate(0.4) brightness(0.72);
+  pointer-events: none;
 }

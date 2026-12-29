@@ -1,6 +1,6 @@
 // ============================================================
 // 根组件 —— 红心大战主界面
-// 当前阶段只做「发牌 + 出牌」：出牌合法性、大小判定、计分均暂不做。
+// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色）与墩大小判定；计分暂未实现。
 // ============================================================
 
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { deal } from "./core/deck.ts";
 import {
   type PlayState,
   createPlayState,
+  legalCards,
   playCard,
   remainingCounts,
 } from "./core/play.ts";
@@ -91,9 +92,8 @@ export default function App() {
     if (playState.over || playState.turn === HUMAN) return;
     const player = playState.turn;
     const timer = window.setTimeout(() => {
-      const hand = playState.hands[player];
-      if (hand.length === 0) return;
-      const card = aiChooseCard(hand);
+      if (playState.hands[player].length === 0) return;
+      const card = aiChooseCard(legalCards(playState, player));
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { manual: false, state: playState }]);
       setPlayState(prev => playCard(prev, player, card));
@@ -110,12 +110,31 @@ export default function App() {
 
   const humanTurn = !playState.over && playState.turn === HUMAN;
 
+  /** 本方当前可出的牌；非本方回合为 null（不做限制） */
+  const legalCardIds = useMemo<ReadonlySet<string> | null>(() => {
+    if (!humanTurn) return null;
+    return new Set(legalCards(playState, HUMAN).map(card => card.id));
+  }, [playState, humanTurn]);
+
+  // 选中的牌变为不可出时自动取消选中
+  useEffect(() => {
+    if (selectedCardId && legalCardIds && !legalCardIds.has(selectedCardId)) {
+      setSelectedCardId(null);
+    }
+  }, [selectedCardId, legalCardIds]);
+
+  const canPlay = humanTurn
+    && selectedCard !== null
+    && legalCardIds !== null
+    && legalCardIds.has(selectedCard.id);
+
   const handleSelectCard = (card: Card) => {
+    if (legalCardIds && !legalCardIds.has(card.id)) return;
     setSelectedCardId(prev => (prev === card.id ? null : card.id));
   };
 
   const handlePlay = () => {
-    if (!selectedCard) return;
+    if (!selectedCard || !canPlay) return;
     // 压入撤销点（玩家出牌前的状态）；记录打出的牌，撤销后自动选中
     setHistory(prev => [...prev, {
       manual: true,
@@ -253,7 +272,7 @@ export default function App() {
               <div className="game-over">
                 <div className="game-over__title">本局结束</div>
                 <div className="game-over__text">
-                  共 {playState.tricks.length} 墩，大小判定与计分暂未实现。
+                  共 {playState.tricks.length} 墩，计分暂未实现。
                 </div>
                 <button type="button" className="game-over__button" onClick={newGame}>
                   新一局
@@ -286,7 +305,7 @@ export default function App() {
                 : humanTurn
                   ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
                   : "等待其他玩家出牌…"}
-              canPlay={humanTurn && selectedCard !== null}
+              canPlay={canPlay}
               onPlay={handlePlay}
               onClear={() => setSelectedCardId(null)}
             />
@@ -295,6 +314,7 @@ export default function App() {
             <PlayerHand
               cards={hand}
               selectedCardId={selectedCardId}
+              legalCardIds={legalCardIds}
               onSelectCard={handleSelectCard}
               fitWidth={handWidth}
             />

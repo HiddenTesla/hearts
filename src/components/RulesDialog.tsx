@@ -19,14 +19,17 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
             <div className="rules-dialog__text">
               一副牌（无大小王），四家各 13 张；每墩每人出一张牌；
               出牌顺序为顺时针：南 → 西 → 北 → 东。
+              首墩由持有草花 2 的玩家领出，且必须出草花 2。
+              跟牌时，若手中有领出者的花色，必须出该花色；若没有，可出任意一张。
+              与领出者同花色（包括领出者自己）的牌中点数最大者赢得本墩，
+              并成为下一墩的领出者。
               支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前。
             </div>
           </div>
           <div className="rules-dialog__item">
             <div className="rules-dialog__name">暂未实现</div>
             <div className="rules-dialog__text">
-              出牌合法性（必须跟花色）、大小判定、计分；
-              本墩赢家暂用「点数最大者」占位。
+              计分（红心大战的 13 墩计分规则）、过牌（pass 3 张）。
             </div>
           </div>
         </div>
