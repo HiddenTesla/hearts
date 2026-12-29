@@ -8,7 +8,9 @@ import { aiChooseCard } from "./core/ai.ts";
 import { deal } from "./core/deck.ts";
 import {
   type PlayState,
+  collectTrick,
   createPlayState,
+  isTrickComplete,
   legalCards,
   playCard,
   remainingCounts,
@@ -24,6 +26,7 @@ import {
 import { useUiScale } from "./hooks/useUiScale.ts";
 import { SPEED_MULTIPLIERS } from "./utils/speed.ts";
 import { type UndoSnapshot } from "./app/types.ts";
+import { animatePlayedCards, animateTrickToWinner } from "./app/cardAnimation.ts";
 import MenuBar from "./components/MenuBar.tsx";
 import StatusPanel from "./components/StatusPanel.tsx";
 import OpponentHand from "./components/OpponentHand.tsx";
@@ -42,6 +45,8 @@ export default function App() {
   const [history, setHistory] = useState<UndoSnapshot[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  /** 正在播放收墩飞行动画的牌 id */
+  const [animatingCardIds, setAnimatingCardIds] = useState<Set<string>>(new Set());
   /** 游戏速度档位（1..5）：越小倍率越快，控制 AI 出牌间隔 */
   const [gameSpeed, setGameSpeed] = useState(3);
   /** 增强鼠标右键：右键 = 点「出牌」，同时屏蔽浏览器右键菜单 */
@@ -85,22 +90,50 @@ export default function App() {
     setPlayState(createPlayState(deal()));
     setHistory([]);
     setSelectedCardId(null);
+    setAnimatingCardIds(new Set());
   }, []);
+
+  const trickComplete = isTrickComplete(playState);
 
   // ---- AI 出牌：轮到非本方时自动打一张 ----
   useEffect(() => {
-    if (playState.over || playState.turn === HUMAN) return;
+    if (playState.over || trickComplete || playState.turn === HUMAN) return;
     const player = playState.turn;
     const timer = window.setTimeout(() => {
       if (playState.hands[player].length === 0) return;
       const card = aiChooseCard(legalCards(playState, player));
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { manual: false, state: playState }]);
+      animatePlayedCards(player, [card], setAnimatingCardIds);
       setPlayState(prev => playCard(prev, player, card));
     }, gameDelay(AI_DELAY_MS));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playState, gameSpeed]);
+
+  // ---- 收墩：本墩出齐后稍等，再把 4 张牌飞往赢墩者手中，动画结束后开下一墩 ----
+  useEffect(() => {
+    if (!trickComplete || playState.over) return;
+    const winner = playState.trick.winner;
+    if (!winner) {
+      setPlayState(prev => (isTrickComplete(prev) ? collectTrick(prev) : prev));
+      return;
+    }
+    let cancelled = false;
+    const cards = playState.trick.plays.map(play => play.card);
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      void animateTrickToWinner(cards, winner, setAnimatingCardIds).then(() => {
+        if (cancelled) return;
+        setPlayState(prev => (isTrickComplete(prev) ? collectTrick(prev) : prev));
+      });
+    }, gameDelay(1100));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playState, trickComplete, gameSpeed]);
 
   const hand = playState.hands[HUMAN];
   const selectedCard = useMemo(
@@ -108,7 +141,7 @@ export default function App() {
     [hand, selectedCardId],
   );
 
-  const humanTurn = !playState.over && playState.turn === HUMAN;
+  const humanTurn = !playState.over && !trickComplete && playState.turn === HUMAN;
 
   /** 本方当前可出的牌；非本方回合为 null（不做限制） */
   const legalCardIds = useMemo<ReadonlySet<string> | null>(() => {
@@ -141,6 +174,7 @@ export default function App() {
       played: [selectedCard],
       state: playState,
     }]);
+    animatePlayedCards(HUMAN, [selectedCard], setAnimatingCardIds);
     setPlayState(prev => playCard(prev, HUMAN, selectedCard));
     setSelectedCardId(null);
   };
@@ -226,6 +260,7 @@ export default function App() {
         turn={playState.turn}
         remaining={remaining}
         over={playState.over}
+        trickComplete={trickComplete}
       />
 
       <div className="stage">
@@ -256,6 +291,7 @@ export default function App() {
               turn={playState.turn}
               over={playState.over}
               lastWinner={lastTrick?.winner ?? null}
+              animatingCardIds={animatingCardIds}
             />
             <div className="action-row">
               <button
@@ -297,20 +333,24 @@ export default function App() {
             <PlayBar
               title={playState.over
                 ? "本局结束"
-                : humanTurn
-                  ? "轮到你出牌"
-                  : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
+                : trickComplete
+                  ? "收墩中…"
+                  : humanTurn
+                    ? "轮到你出牌"
+                    : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
               hint={playState.over
                 ? "点击「新一局」开始下一局"
-                : humanTurn
-                  ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
-                  : "等待其他玩家出牌…"}
+                : trickComplete
+                  ? "本墩已出齐，牌飞向赢墩者…"
+                  : humanTurn
+                    ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
+                    : "等待其他玩家出牌…"}
               canPlay={canPlay}
               onPlay={handlePlay}
               onClear={() => setSelectedCardId(null)}
             />
           </div>
-          <div className="hand-row">
+          <div className="hand-row" data-player-hand={HUMAN}>
             <PlayerHand
               cards={hand}
               selectedCardId={selectedCardId}

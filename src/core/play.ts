@@ -166,11 +166,55 @@ export function isLegalPlay(state: PlayState, player: PlayerPosition, card: Card
   return legalCards(state, player).some(c => c.id === card.id);
 }
 
+/** 本墩是否已出满 4 张（出齐后需先播放收墩动画，再调 collectTrick） */
+export function isTrickComplete(state: PlayState): boolean {
+  return state.trick.plays.length >= 4;
+}
+
+/**
+ * 收墩：把已出齐的本墩收入 tricks，并开下一墩（第 13 墩收完后整局结束）。
+ * 赢家成为下一墩的领出者。
+ */
+export function collectTrick(state: PlayState): PlayState {
+  if (!isTrickComplete(state)) {
+    throw new Error("collectTrick: 本墩尚未出齐");
+  }
+  const completed = state.trick;
+  const winner = completed.winner ?? state.turn;
+  const tricks = [...state.tricks, completed];
+  // 整局结束：保留最后一墩的画面（不再新建第 14 墩）
+  if (tricks.length >= TRICK_COUNT) {
+    return {
+      ...state,
+      tricks,
+      trick: completed,
+      turn: winner,
+      over: true,
+    };
+  }
+  const nextTrick: Trick = {
+    number: completed.number + 1,
+    plays: [],
+    leadPlayer: winner,
+    winner: null,
+  };
+  return {
+    ...state,
+    tricks,
+    trick: nextTrick,
+    turn: winner,
+    over: false,
+  };
+}
+
 /**
  * 打出一张牌：更新手牌 → 记入本墩 → 推进回合。
- * 4 张出齐则收墩，赢家成为下一墩的先手。
+ * 第 4 张出完后停在本墩出齐的状态（winner 已定），等待收墩动画后再由 collectTrick 开下一墩。
  */
 export function playCard(state: PlayState, player: PlayerPosition, card: Card): PlayState {
+  if (isTrickComplete(state)) {
+    throw new Error("playCard: 本墩已出齐，请先收墩");
+  }
   if (player !== state.turn) {
     throw new Error("playCard: 尚未轮到该玩家出牌");
   }
@@ -192,32 +236,13 @@ export function playCard(state: PlayState, player: PlayerPosition, card: Card): 
     };
   }
 
-  // 本墩结束
+  // 本墩出齐：确定赢家，保持 4 张牌仍在桌面上（待收墩）
   const winner = trickWinner(plays);
-  const completed: Trick = { ...state.trick, plays, winner };
-  const tricks = [...state.tricks, completed];
-  // 整局结束：保留最后一墩的画面（不再新建第 14 墩）
-  if (tricks.length >= TRICK_COUNT) {
-    return {
-      hands,
-      tricks,
-      trick: completed,
-      turn: winner,
-      over: true,
-    };
-  }
-  const nextTrick: Trick = {
-    number: completed.number + 1,
-    plays: [],
-    leadPlayer: winner,
-    winner: null,
-  };
   return {
+    ...state,
     hands,
-    tricks,
-    trick: nextTrick,
+    trick: { ...state.trick, plays, winner },
     turn: winner,
-    over: false,
   };
 }
 

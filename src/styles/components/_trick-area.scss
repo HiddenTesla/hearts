@@ -88,6 +88,11 @@
   min-height: 60px;
 }
 
+/* 收墩动画期间：牌由克隆节点飞出，原地隐藏 */
+.play-slot__card--animating {
+  opacity: 0;
+}
+
 .play-slot__empty {
   width: 44px;
   height: 60px;

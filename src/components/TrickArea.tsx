@@ -18,6 +18,8 @@ interface TrickAreaProps {
   over: boolean;
   /** 上一墩的赢家 */
   lastWinner?: PlayerPosition | null;
+  /** 正在播放收墩飞行动画的牌 id */
+  animatingCardIds: ReadonlySet<string>;
 }
 
 /** 出牌区牌面缩放 */
@@ -44,6 +46,7 @@ export default function TrickArea({
   turn,
   over,
   lastWinner = null,
+  animatingCardIds,
 }: TrickAreaProps) {
   const played = trick.plays.length;
 
@@ -67,7 +70,16 @@ export default function TrickArea({
               </div>
               <div className="play-slot__cards">
                 {play
-                  ? <CardComponent card={play.card} scale={CARD_SCALE} />
+                  ? (
+                    <div
+                      className={animatingCardIds.has(play.card.id)
+                        ? "play-slot__card play-slot__card--animating"
+                        : "play-slot__card"}
+                      data-play-card-id={play.card.id}
+                    >
+                      <CardComponent card={play.card} scale={CARD_SCALE} />
+                    </div>
+                  )
                   : <div className="play-slot__empty" />}
               </div>
             </div>
@@ -82,7 +94,11 @@ export default function TrickArea({
           已出 {played} / 4 张
         </div>
         <div className="trick-area__leader">
-          {over ? "本局结束" : `轮到 ${POSITION_NAME_ZH[turn]}`}
+          {over
+            ? "本局结束"
+            : trick.winner
+              ? `本墩赢家 ${POSITION_NAME_ZH[trick.winner]}`
+              : `轮到 ${POSITION_NAME_ZH[turn]}`}
         </div>
         {lastWinner && (
           <div className="trick-area__last">

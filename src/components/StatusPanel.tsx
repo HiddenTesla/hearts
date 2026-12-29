@@ -14,6 +14,8 @@ interface StatusPanelProps {
   remaining: Record<PlayerPosition, number>;
   /** 整局是否结束 */
   over: boolean;
+  /** 本墩已出齐、正在收墩 */
+  trickComplete?: boolean;
 }
 
 const ORDER: PlayerPosition[] = [
@@ -28,6 +30,7 @@ export default function StatusPanel({
   turn,
   remaining,
   over,
+  trickComplete = false,
 }: StatusPanelProps) {
   return (
     <div className="status-panel">
@@ -40,7 +43,7 @@ export default function StatusPanel({
       <div className="status-panel__row">
         <span className="status-panel__label">出牌</span>
         <span className="status-panel__value status-panel__value--current">
-          {over ? "已结束" : POSITION_NAME_ZH[turn]}
+          {over ? "已结束" : trickComplete ? "收墩中" : POSITION_NAME_ZH[turn]}
         </span>
       </div>
       <div className="status-panel__row status-panel__row--counts">
@@ -49,7 +52,7 @@ export default function StatusPanel({
             key={player}
             className={[
               "status-panel__count",
-              !over && turn === player ? "status-panel__count--current" : "",
+              !over && !trickComplete && turn === player ? "status-panel__count--current" : "",
             ].filter(Boolean).join(" ")}
           >
             {POSITION_NAME_ZH[player]} {remaining[player]}
