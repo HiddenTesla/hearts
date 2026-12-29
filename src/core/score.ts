@@ -1,0 +1,116 @@
+// ============================================================
+// 计分 —— penalty point（罚分）
+//
+// 规则：
+//   - 每张红心计 1 分，黑桃 Q 计 13 分，其余牌不计分（全场共 26 分）；
+//   - 赢下一墩的人获得该墩的全部 penalty point；
+//   - 特例：若某人赢下黑桃 Q 与全部 13 张红心，其得 0 分，其余三家各得 26 分。
+//
+// 本模块只结算「一局之内」的 penalty point，不做跨局累计。
+// ============================================================
+
+import {
+  type Card,
+  type PlayerPosition,
+  PlayerPosition as Pos,
+  Rank,
+  Suit,
+  CLOCKWISE_ORDER,
+} from "./types.ts";
+import { type Trick } from "./play.ts";
+
+/** 每张红心的 penalty point */
+export const HEART_PENALTY = 1;
+
+/** 黑桃 Q 的 penalty point */
+export const SPADE_QUEEN_PENALTY = 13;
+
+/** 一副牌中 penalty point 的总和（13 张红心 + 黑桃 Q） */
+export const TOTAL_PENALTY = 26;
+
+/** 一副牌中的红心张数 */
+export const HEART_COUNT = 13;
+
+/** 各家的 penalty point */
+export type PenaltyPoints = Record<PlayerPosition, number>;
+
+/** 一次计分的结果 */
+export interface PenaltySummary {
+  /** 各家本局的 penalty point */
+  points: PenaltyPoints;
+  /** 是否触发「黑桃 Q + 全部红心」特例 */
+  sweep: boolean;
+  /** 触发特例的那一家（sweep 为 true 时有效） */
+  sweepPlayer: PlayerPosition | null;
+}
+
+/** 是否为黑桃 Q */
+export function isSpadeQueen(card: Card): boolean {
+  return card.suit === Suit.Spade && card.rank === Rank.Queen;
+}
+
+/** 单张牌的 penalty point */
+export function cardPenalty(card: Card): number {
+  if (card.suit === Suit.Heart) return HEART_PENALTY;
+  if (isSpadeQueen(card)) return SPADE_QUEEN_PENALTY;
+  return 0;
+}
+
+/** 一墩的 penalty point 合计 */
+export function trickPenalty(trick: Trick): number {
+  return trick.plays.reduce((sum, play) => sum + cardPenalty(play.card), 0);
+}
+
+/** 全 0 的 penalty point 表 */
+export function emptyPenaltyPoints(): PenaltyPoints {
+  return {
+    [Pos.South]: 0,
+    [Pos.West]: 0,
+    [Pos.North]: 0,
+    [Pos.East]: 0,
+  };
+}
+
+/**
+ * 按已完成的墩结算 penalty point。
+ *
+ * 每个赢家拿走本墩的全部 penalty point；随后检查特例：
+ * 若黑桃 Q 的赢家同时收齐了全部 13 张红心（`heartsWon === 13`），
+ * 则该家得 0 分、其余三家各得 26 分。
+ *
+ * @param tricks 已收走的墩（顺序任意）
+ */
+export function computePenaltyPoints(tricks: Trick[]): PenaltySummary {
+  const points = emptyPenaltyPoints();
+  /** 各家收到的红心张数 */
+  const heartsWon = emptyPenaltyPoints();
+  /** 黑桃 Q 的赢家 */
+  let spadeQueenWinner: PlayerPosition | null = null;
+
+  for (const trick of tricks) {
+    const winner = trick.winner;
+    if (!winner) continue;
+    points[winner] += trickPenalty(trick);
+    for (const play of trick.plays) {
+      if (play.card.suit === Suit.Heart) heartsWon[winner] += 1;
+      if (isSpadeQueen(play.card)) spadeQueenWinner = winner;
+    }
+  }
+
+  // 特例：赢下黑桃 Q 且收齐全部红心 → 0 分，其余三家各 26 分
+  const sweepPlayer = spadeQueenWinner !== null && heartsWon[spadeQueenWinner] === HEART_COUNT
+    ? spadeQueenWinner
+    : null;
+
+  if (sweepPlayer !== null) {
+    for (const player of CLOCKWISE_ORDER) {
+      points[player] = player === sweepPlayer ? 0 : TOTAL_PENALTY;
+    }
+  }
+
+  return {
+    points,
+    sweep: sweepPlayer !== null,
+    sweepPlayer,
+  };
+}

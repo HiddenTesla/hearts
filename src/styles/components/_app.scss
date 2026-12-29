@@ -121,11 +121,36 @@
   border-top: 1px solid $divider-on-dark;
 }
 
+/* ---- penalty point（各家的罚分） ---- */
+.status-panel__penalty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid $divider-on-dark;
+}
+
+.status-panel__penalty-label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: $text-on-dark-dim;
+}
+
+.status-panel__row--penalty {
+  gap: 10px;
+}
+
 .status-panel__count {
   font-size: 13px;
   color: $text-on-dark-muted;
 
   &--current {
+    color: $color-gold;
+    font-weight: 700;
+  }
+
+  /* penalty point 最多的一家 */
+  &--worst {
     color: $color-gold;
     font-weight: 700;
   }

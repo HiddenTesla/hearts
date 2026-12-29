@@ -1,9 +1,10 @@
 // ============================================================
-// 左上角状态面板：当前墩 / 轮到谁 / 各家剩余张数
+// 左上角状态面板：当前墩 / 轮到谁 / 各家剩余张数 / 各家 penalty point
 // ============================================================
 
 import { type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
 import { TRICK_COUNT } from "../core/play.ts";
+import { type PenaltyPoints } from "../core/score.ts";
 
 interface StatusPanelProps {
   /** 当前墩号 */
@@ -16,6 +17,8 @@ interface StatusPanelProps {
   over: boolean;
   /** 本墩已出齐、正在收墩 */
   trickComplete?: boolean;
+  /** 各家已累计的 penalty point */
+  penalty: PenaltyPoints;
 }
 
 const ORDER: PlayerPosition[] = [
@@ -31,7 +34,11 @@ export default function StatusPanel({
   remaining,
   over,
   trickComplete = false,
+  penalty,
 }: StatusPanelProps) {
+  // penalty point 最多的一家标出来（分越高越「输」）
+  const worst = Math.max(...ORDER.map(player => penalty[player]));
+
   return (
     <div className="status-panel">
       <div className="status-panel__row">
@@ -58,6 +65,22 @@ export default function StatusPanel({
             {POSITION_NAME_ZH[player]} {remaining[player]}
           </span>
         ))}
+      </div>
+      <div className="status-panel__penalty">
+        <div className="status-panel__penalty-label">penalty point</div>
+        <div className="status-panel__row status-panel__row--penalty">
+          {ORDER.map(player => (
+            <span
+              key={player}
+              className={[
+                "status-panel__count",
+                penalty[player] === worst && worst > 0 ? "status-panel__count--worst" : "",
+              ].filter(Boolean).join(" ")}
+            >
+              {POSITION_NAME_ZH[player]} {penalty[player]}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

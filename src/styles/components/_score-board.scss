@@ -1,0 +1,74 @@
+// ============================================================
+// ScoreBoard —— 本局各家 penalty point 的结算面板
+// 数字用等宽字形（tabular-nums），位数变化时数值列不跳动。
+// ============================================================
+
+@use '../tokens' as *;
+
+.score-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 220px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid $divider-on-dark;
+}
+
+.score-board__title {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: $text-on-dark-muted;
+}
+
+.score-board__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.score-board__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 15px;
+  color: $text-on-dark;
+
+  &--worst {
+    background: rgba(255, 215, 0, 0.12);
+    color: $color-gold;
+    font-weight: 700;
+  }
+}
+
+.score-board__name {
+  font-weight: 600;
+}
+
+.score-board__value {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.score-board__total {
+  font-size: 12px;
+  color: $text-on-dark-dim;
+}
+
+.score-board__note {
+  max-width: 280px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: $color-gold;
+  /* 结算浮层整体是 nowrap，这里单独允许换行 */
+  white-space: normal;
+}

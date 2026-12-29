@@ -2,7 +2,7 @@
 
 仿照 [shengji](../shengji)（升级 / 拖拉机）的 UI 实现的红心大战卡牌游戏。
 
-当前阶段已实现**发牌、出牌合法性（首墩 2♣、必须跟花色）与墩大小判定**，其余规则（计分、过牌）暂未实现。
+当前阶段已实现**发牌、出牌合法性（首墩 2♣、必须跟花色）、墩大小判定与计分（penalty point）**，其余规则（过牌）暂未实现。
 
 ## 快速开始
 
@@ -27,6 +27,9 @@ npm run lint     # 仅 lint
 | 首墩限制 | 不可出黑桃 Q 或任意红桃，除非别无选择 |
 | Heartbreak | 有人领出或垫过红桃后视为 heartbreak；未发生前不可领出红桃，除非别无选择 |
 | 墩的赢家 | 与领出者同花色（含领出者自己）中点数最大者，并成为下一墩领出者 |
+| 计分 | penalty point：红心每张 1 分、黑桃 Q 13 分、其余 0 分（全场共 26 分）；赢下一墩者获得该墩全部分 |
+| 计分特例 | 某人赢下黑桃 Q 与全部 13 张红心时，其得 0 分，其余三家各得 26 分 |
+| 计分范围 | 只结算一局之内的 penalty point，不做跨局累计 |
 | 撤销 | 回到上一次本方出牌之前（中间 AI 的出牌一并撤回，出过的牌自动重新选中） |
 | 手牌显示 | 北 / 西 / 东家手牌默认只看牌背，点各家标签旁的「显示」可翻开验看（南家手牌始终明牌） |
 
@@ -41,7 +44,6 @@ npm run lint     # 仅 lint
 
 ### 暂未实现
 
-- 计分（红心大战的 13 墩计分规则）
 - 过牌（pass 3 张）等开局规则
 
 相关占位代码都标注了 `TODO(hearts)`，见 [src/core/play.ts](src/core/play.ts) 与 [src/core/ai.ts](src/core/ai.ts)。
@@ -55,6 +57,7 @@ src/
 │   ├── deck.ts          # 建牌 / 洗牌 / 发牌 / 排序
 │   ├── card.ts          # 按花色分组（南家 / 翻开后的对手手牌共用）
 │   ├── play.ts          # 墩 / 回合状态机
+│   ├── score.ts         # 计分（penalty point）
 │   └── ai.ts            # AI 选牌
 ├── components/          # 界面组件
 │   ├── CardComponent.tsx  # 单张牌（SVG）
@@ -62,7 +65,8 @@ src/
 │   ├── OpponentHand.tsx   # 北 / 西 / 东家手牌（可显示 / 隐藏）
 │   ├── TrickArea.tsx      # 牌桌中央的出牌区
 │   ├── PlayBar.tsx        # 底部出牌栏
-│   ├── StatusPanel.tsx    # 左上角局况
+│   ├── StatusPanel.tsx    # 左上角局况（含各家的 penalty point）
+│   ├── ScoreBoard.tsx     # 结算面板（各家 penalty point）
 │   ├── MenuBar.tsx        # 顶部菜单栏
 │   └── RulesDialog.tsx    # 规则说明
 ├── app/types.ts         # App 层共享类型（撤销快照）

@@ -6,6 +6,7 @@
 
 import { type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
 import { type Trick } from "../core/play.ts";
+import { trickPenalty } from "../core/score.ts";
 import { cssVars } from "../utils/cssVars.ts";
 import CardComponent from "./CardComponent.tsx";
 
@@ -49,6 +50,8 @@ export default function TrickArea({
   animatingCardIds,
 }: TrickAreaProps) {
   const played = trick.plays.length;
+  /** 本墩的 penalty point（红心 1 分 / 黑桃 Q 13 分） */
+  const trickPoints = trickPenalty(trick);
 
   return (
     <div className="trick-area">
@@ -92,6 +95,9 @@ export default function TrickArea({
         <div className="trick-area__trick-no">第 {trick.number} 墩</div>
         <div className="trick-area__played">
           已出 {played} / 4 张
+          {trickPoints > 0 && (
+            <span className="trick-area__points">· 本墩 {trickPoints} 分</span>
+          )}
         </div>
         <div className="trick-area__leader">
           {over

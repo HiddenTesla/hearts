@@ -1,6 +1,6 @@
 // ============================================================
 // 根组件 —— 红心大战主界面
-// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）与墩大小判定；计分暂未实现。
+// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）、墩大小判定与计分（penalty point）。
 // ============================================================
 
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +15,7 @@ import {
   playCard,
   remainingCounts,
 } from "./core/play.ts";
+import { computePenaltyPoints } from "./core/score.ts";
 import {
   type Card,
   HUMAN,
@@ -33,6 +34,7 @@ import OpponentHand from "./components/OpponentHand.tsx";
 import PlayerHand from "./components/PlayerHand.tsx";
 import TrickArea from "./components/TrickArea.tsx";
 import PlayBar from "./components/PlayBar.tsx";
+import ScoreBoard from "./components/ScoreBoard.tsx";
 import RulesDialog from "./components/RulesDialog.tsx";
 
 /** AI 出牌间隔（ms） */
@@ -94,6 +96,21 @@ export default function App() {
   }, []);
 
   const trickComplete = isTrickComplete(playState);
+
+  /**
+   * 已结算的墩：已收走的墩 + 本墩已出齐但还在收墩动画中的那一墩。
+   * 整局结束时 playState.trick 就是最后一墩（已在 tricks 里），不重复计入。
+   */
+  const scoredTricks = useMemo(() => {
+    const tricks = playState.tricks;
+    if (trickComplete && tricks[tricks.length - 1] !== playState.trick) {
+      return [...tricks, playState.trick];
+    }
+    return tricks;
+  }, [playState, trickComplete]);
+
+  /** 本局各家的 penalty point（红心 1 分 / 黑桃 Q 13 分，赢墩者获得该墩全部分） */
+  const penalty = useMemo(() => computePenaltyPoints(scoredTricks), [scoredTricks]);
 
   // ---- AI 出牌：轮到非本方时自动打一张 ----
   useEffect(() => {
@@ -261,6 +278,7 @@ export default function App() {
         remaining={remaining}
         over={playState.over}
         trickComplete={trickComplete}
+        penalty={penalty.points}
       />
 
       <div className="stage">
@@ -308,8 +326,13 @@ export default function App() {
               <div className="game-over">
                 <div className="game-over__title">本局结束</div>
                 <div className="game-over__text">
-                  共 {playState.tricks.length} 墩，计分暂未实现。
+                  共 {playState.tricks.length} 墩
                 </div>
+                <ScoreBoard
+                  points={penalty.points}
+                  sweep={penalty.sweep}
+                  sweepPlayer={penalty.sweepPlayer}
+                />
                 <button type="button" className="game-over__button" onClick={newGame}>
                   新一局
                 </button>

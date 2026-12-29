@@ -25,13 +25,17 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
               有人领出或垫过红桃后进入 heartbreak；未发生前不可领出红桃，除非别无选择。
               与领出者同花色（包括领出者自己）的牌中点数最大者赢得本墩，
               并成为下一墩的领出者。
+              计分（penalty point）：每张红心计 1 分，黑桃 Q 计 13 分，其余牌不计分；
+              赢下一墩的人获得该墩的全部 penalty point。
+              特例：若某人赢下黑桃 Q 与全部 13 张红心，其得 0 分，其余三家各得 26 分。
+              目前只结算一局之内的 penalty point，不做跨局累计。
               支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前。
             </div>
           </div>
           <div className="rules-dialog__item">
             <div className="rules-dialog__name">暂未实现</div>
             <div className="rules-dialog__text">
-              计分（红心大战的 13 墩计分规则）、过牌（pass 3 张）。
+              过牌（pass 3 张）等开局规则。
             </div>
           </div>
         </div>
