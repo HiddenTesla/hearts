@@ -1,6 +1,8 @@
 // ============================================================
 // 根组件 —— 红心大战主界面
-// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）、墩大小判定与计分（penalty point）。
+// 已实现发牌、出牌合法性（首墩 2♣、必须跟花色、首墩禁红桃/黑桃 Q、heartbreak）、
+// 墩大小判定、计分（penalty point）、累计得分与整场终局（达到终局线）。
+// 页面载入时不自动开局：点「新的一场」选终局线后才发牌。
 // ============================================================
 
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,7 +19,11 @@ import {
 } from "./core/play.ts";
 import {
   type RoundRecord,
+  DEFAULT_TARGET_PENALTY,
   computePenaltyPoints,
+  lowestPenaltyPlayers,
+  minPenalty,
+  reachedTarget,
   sumPenaltyPoints,
 } from "./core/score.ts";
 import {
@@ -41,13 +47,22 @@ import PlayBar from "./components/PlayBar.tsx";
 import ScoreBoard from "./components/ScoreBoard.tsx";
 import RulesDialog from "./components/RulesDialog.tsx";
 import ScoreHistoryDialog from "./components/ScoreHistoryDialog.tsx";
+import NewGameDialog from "./components/NewGameDialog.tsx";
 
 /** AI 出牌间隔（ms） */
 const AI_DELAY_MS = 650;
 
+/** 尚未开局时的空手牌（保持引用稳定，避免 useMemo 依赖每次变化） */
+const EMPTY_HAND: Card[] = [];
+
 export default function App() {
   const uiStyle = useUiScale();
-  const [playState, setPlayState] = useState<PlayState>(() => createPlayState(deal()));
+  /** 当前这一局；null = 还没开局（页面载入时不自动开局） */
+  const [playState, setPlayState] = useState<PlayState | null>(null);
+  /** 终局线：任一家的累计 penalty point 达到它，整场结束 */
+  const [targetScore, setTargetScore] = useState(DEFAULT_TARGET_PENALTY);
+  /** 「新的一场」弹窗是否打开 */
+  const [newGameOpen, setNewGameOpen] = useState(false);
   /** 撤销栈（玩家与 AI 的出牌都会压栈） */
   const [history, setHistory] = useState<UndoSnapshot[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -97,13 +112,14 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
-  const trickComplete = isTrickComplete(playState);
+  const trickComplete = playState !== null && isTrickComplete(playState);
 
   /**
    * 已结算的墩：已收走的墩 + 本墩已出齐但还在收墩动画中的那一墩。
-   * 整局结束时 playState.trick 就是最后一墩（已在 tricks 里），不重复计入。
+   * 一局结束时 playState.trick 就是最后一墩（已在 tricks 里），不重复计入。
    */
   const scoredTricks = useMemo(() => {
+    if (!playState) return [];
     const tricks = playState.tricks;
     if (trickComplete && tricks[tricks.length - 1] !== playState.trick) {
       return [...tricks, playState.trick];
@@ -116,11 +132,11 @@ export default function App() {
 
   /**
    * 计分版：各局的计分记录。
-   * 已翻篇的记在 roundRecords；当前这局结束后（尚未点「新一局」）也会临时算作一局，
-   * 这样终局浮层与计分版都能看到本局，且撤回到局中时它会自动消失（不会重复计分）。
+   * 已翻篇的记在 roundRecords；当前这局结束后（尚未点「下一局」）也会临时算作一局，
+   * 这样结算浮层与计分版都能看到本局，且撤回到局中时它会自动消失（不会重复计分）。
    */
   const rounds = useMemo<RoundRecord[]>(() => {
-    if (!playState.over) return roundRecords;
+    if (!playState || !playState.over) return roundRecords;
     return [
       ...roundRecords,
       {
@@ -130,14 +146,39 @@ export default function App() {
         sweepPlayer: penalty.sweepPlayer,
       },
     ];
-  }, [roundRecords, playState.over, penalty]);
+  }, [roundRecords, playState, penalty]);
 
   /** 各家累计 penalty point（含当前这局） */
   const totals = useMemo(() => sumPenaltyPoints(rounds), [rounds]);
 
-  const newGame = useCallback(() => {
-    // 上一局已结束：先把它归档进计分版（累计分不清零）
-    if (playState.over) {
+  /**
+   * 整场是否结束：只在一局结束时判定（不是一局的过程中）。
+   * 有任一家的累计达到终局线即结束，累计最低者为赢家。
+   */
+  const matchOver = playState !== null
+    && playState.over
+    && reachedTarget(totals, targetScore);
+
+  /** 整场赢家（累计最低，可并列） */
+  const matchWinners = useMemo(
+    () => (matchOver ? lowestPenaltyPlayers(totals) : []),
+    [matchOver, totals],
+  );
+
+  /** 开始新的一场：清空计分版、采用新的终局线并重新发牌 */
+  const startMatch = useCallback((target: number) => {
+    setTargetScore(target);
+    setRoundRecords([]);
+    setPlayState(createPlayState(deal()));
+    setHistory([]);
+    setSelectedCardId(null);
+    setAnimatingCardIds(new Set());
+    setNewGameOpen(false);
+  }, []);
+
+  /** 下一局：本局归档进计分版，同场继续（累计不清零） */
+  const nextRound = useCallback(() => {
+    if (playState?.over) {
       const { points, sweep, sweepPlayer } = penalty;
       setRoundRecords(prev => [
         ...prev,
@@ -148,11 +189,11 @@ export default function App() {
     setHistory([]);
     setSelectedCardId(null);
     setAnimatingCardIds(new Set());
-  }, [playState.over, penalty]);
+  }, [playState, penalty]);
 
   // ---- AI 出牌：轮到非本方时自动打一张 ----
   useEffect(() => {
-    if (playState.over || trickComplete || playState.turn === HUMAN) return;
+    if (!playState || playState.over || trickComplete || playState.turn === HUMAN) return;
     const player = playState.turn;
     const timer = window.setTimeout(() => {
       if (playState.hands[player].length === 0) return;
@@ -160,7 +201,7 @@ export default function App() {
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { manual: false, state: playState }]);
       animatePlayedCards(player, [card], setAnimatingCardIds);
-      setPlayState(prev => playCard(prev, player, card));
+      setPlayState(prev => (prev ? playCard(prev, player, card) : prev));
     }, gameDelay(AI_DELAY_MS));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,10 +209,10 @@ export default function App() {
 
   // ---- 收墩：本墩出齐后稍等，再把 4 张牌飞往赢墩者手中，动画结束后开下一墩 ----
   useEffect(() => {
-    if (!trickComplete || playState.over) return;
+    if (!playState || !trickComplete || playState.over) return;
     const winner = playState.trick.winner;
     if (!winner) {
-      setPlayState(prev => (isTrickComplete(prev) ? collectTrick(prev) : prev));
+      setPlayState(prev => (prev && isTrickComplete(prev) ? collectTrick(prev) : prev));
       return;
     }
     let cancelled = false;
@@ -180,7 +221,7 @@ export default function App() {
       if (cancelled) return;
       void animateTrickToWinner(cards, winner, setAnimatingCardIds).then(() => {
         if (cancelled) return;
-        setPlayState(prev => (isTrickComplete(prev) ? collectTrick(prev) : prev));
+        setPlayState(prev => (prev && isTrickComplete(prev) ? collectTrick(prev) : prev));
       });
     }, gameDelay(1100));
     return () => {
@@ -190,17 +231,20 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playState, trickComplete, gameSpeed]);
 
-  const hand = playState.hands[HUMAN];
+  const hand = playState ? playState.hands[HUMAN] : EMPTY_HAND;
   const selectedCard = useMemo(
     () => hand.find(card => card.id === selectedCardId) ?? null,
     [hand, selectedCardId],
   );
 
-  const humanTurn = !playState.over && !trickComplete && playState.turn === HUMAN;
+  const humanTurn = playState !== null
+    && !playState.over
+    && !trickComplete
+    && playState.turn === HUMAN;
 
   /** 本方当前可出的牌；非本方回合为 null（不做限制） */
   const legalCardIds = useMemo<ReadonlySet<string> | null>(() => {
-    if (!humanTurn) return null;
+    if (!humanTurn || !playState) return null;
     return new Set(legalCards(playState, HUMAN).map(card => card.id));
   }, [playState, humanTurn]);
 
@@ -222,7 +266,7 @@ export default function App() {
   };
 
   const handlePlay = () => {
-    if (!selectedCard || !canPlay) return;
+    if (!playState || !selectedCard || !canPlay) return;
     // 压入撤销点（玩家出牌前的状态）；记录打出的牌，撤销后自动选中
     setHistory(prev => [...prev, {
       manual: true,
@@ -230,7 +274,7 @@ export default function App() {
       state: playState,
     }]);
     animatePlayedCards(HUMAN, [selectedCard], setAnimatingCardIds);
-    setPlayState(prev => playCard(prev, HUMAN, selectedCard));
+    setPlayState(prev => (prev ? playCard(prev, HUMAN, selectedCard) : prev));
     setSelectedCardId(null);
   };
 
@@ -273,8 +317,7 @@ export default function App() {
     }
   }
 
-  const remaining = remainingCounts(playState);
-  const lastTrick = playState.tricks.length > 0
+  const lastTrick = playState && playState.tricks.length > 0
     ? playState.tricks[playState.tricks.length - 1]
     : null;
 
@@ -302,7 +345,7 @@ export default function App() {
   return (
     <div className="app" style={uiStyle} onContextMenu={handleContextMenu}>
       <MenuBar
-        onNewGame={newGame}
+        onNewGame={() => setNewGameOpen(true)}
         onViewRules={() => setRulesOpen(true)}
         onViewScores={() => setScoreHistoryOpen(true)}
         gameSpeed={gameSpeed}
@@ -311,119 +354,178 @@ export default function App() {
         onChangeRightClick={setRightClickConfirm}
       />
 
-      <StatusPanel
-        trickNumber={playState.trick.number}
-        turn={playState.turn}
-        remaining={remaining}
-        over={playState.over}
-        trickComplete={trickComplete}
-        penalty={penalty.points}
-      />
-
-      <div className="stage">
-        {/* ---- 顶部：北家 ---- */}
-        <div className="stage__north">
-          <OpponentHand
-            position={Pos.North}
-            cards={playState.hands[Pos.North]}
-            faceUp={visibility[Pos.North]}
-            onToggleVisibility={() => toggleVisibility(Pos.North)}
-          />
-        </div>
-
-        {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
-        <div className="table">
-          <div className="table__west">
-            <OpponentHand
-              position={Pos.West}
-              cards={playState.hands[Pos.West]}
-              faceUp={visibility[Pos.West]}
-              onToggleVisibility={() => toggleVisibility(Pos.West)}
-            />
-          </div>
-
-          <div className="table__center">
-            <TrickArea
-              trick={playState.trick}
+      {playState
+        ? (
+          <>
+            <StatusPanel
+              trickNumber={playState.trick.number}
               turn={playState.turn}
+              remaining={remainingCounts(playState)}
               over={playState.over}
-              lastWinner={lastTrick?.winner ?? null}
-              animatingCardIds={animatingCardIds}
+              trickComplete={trickComplete}
+              target={targetScore}
+              penalty={penalty.points}
             />
-            <div className="action-row">
-              <button
-                type="button"
-                className="undo-button"
-                onClick={undo}
-                disabled={!undoTarget}
-                title={undoTitle}
-              >
-                ↩ 撤销{undoTarget ? `（${undoTarget.steps}）` : ""}
-              </button>
-            </div>
-            {playState.over && (
-              <div className="game-over">
-                <div className="game-over__title">本局结束</div>
-                <div className="game-over__text">
-                  共 {playState.tricks.length} 墩
-                </div>
-                <ScoreBoard
-                  points={penalty.points}
-                  totals={totals}
-                  sweep={penalty.sweep}
-                  sweepPlayer={penalty.sweepPlayer}
+
+            <div className="stage">
+              {/* ---- 顶部：北家 ---- */}
+              <div className="stage__north">
+                <OpponentHand
+                  position={Pos.North}
+                  cards={playState.hands[Pos.North]}
+                  faceUp={visibility[Pos.North]}
+                  onToggleVisibility={() => toggleVisibility(Pos.North)}
                 />
-                <button type="button" className="game-over__button" onClick={newGame}>
-                  新一局
-                </button>
               </div>
-            )}
-          </div>
 
-          <div className="table__east">
-            <OpponentHand
-              position={Pos.East}
-              cards={playState.hands[Pos.East]}
-              faceUp={visibility[Pos.East]}
-              onToggleVisibility={() => toggleVisibility(Pos.East)}
-            />
-          </div>
-        </div>
+              {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
+              <div className="table">
+                <div className="table__west">
+                  <OpponentHand
+                    position={Pos.West}
+                    cards={playState.hands[Pos.West]}
+                    faceUp={visibility[Pos.West]}
+                    onToggleVisibility={() => toggleVisibility(Pos.West)}
+                  />
+                </div>
 
-        {/* ---- 底部：南家（玩家） ---- */}
-        <div className="bottom-area" ref={bottomRef}>
-          <div className="center-row center-row--playbar">
-            <PlayBar
-              title={playState.over
-                ? "本局结束"
-                : trickComplete
-                  ? "收墩中…"
-                  : humanTurn
-                    ? "轮到你出牌"
-                    : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
-              hint={playState.over
-                ? "点击「新一局」开始下一局"
-                : trickComplete
-                  ? "本墩已出齐，牌飞向赢墩者…"
-                  : humanTurn
-                    ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
-                    : "等待其他玩家出牌…"}
-              canPlay={canPlay}
-              onPlay={handlePlay}
-              onClear={() => setSelectedCardId(null)}
-            />
+                <div className="table__center">
+                  <TrickArea
+                    trick={playState.trick}
+                    turn={playState.turn}
+                    over={playState.over}
+                    lastWinner={lastTrick?.winner ?? null}
+                    animatingCardIds={animatingCardIds}
+                  />
+                  <div className="action-row">
+                    <button
+                      type="button"
+                      className="undo-button"
+                      onClick={undo}
+                      disabled={!undoTarget}
+                      title={undoTitle}
+                    >
+                      ↩ 撤销{undoTarget ? `（${undoTarget.steps}）` : ""}
+                    </button>
+                  </div>
+                  {playState.over && (
+                    <div className="game-over">
+                      {matchOver
+                        ? (
+                          <>
+                            <div className="game-over__title">整场结束</div>
+                            <div className="game-over__winner">
+                              {matchWinners.map(pos => POSITION_NAME_ZH[pos]).join("、")}
+                              {" 赢下整场（累计 "}
+                              {minPenalty(totals)}
+                              {" 分）"}
+                            </div>
+                            <div className="game-over__text">
+                              有人达到终局线 {targetScore}
+                            </div>
+                          </>
+                        )
+                        : (
+                          <>
+                            <div className="game-over__title">本局结束</div>
+                            <div className="game-over__text">
+                              共 {playState.tricks.length} 墩 · 终局线 {targetScore}
+                            </div>
+                          </>
+                        )}
+                      <ScoreBoard
+                        points={penalty.points}
+                        totals={totals}
+                        sweep={penalty.sweep}
+                        sweepPlayer={penalty.sweepPlayer}
+                      />
+                      {matchOver
+                        ? (
+                          <button
+                            type="button"
+                            className="game-over__button"
+                            onClick={() => setNewGameOpen(true)}
+                          >
+                            新的一场…
+                          </button>
+                        )
+                        : (
+                          <button
+                            type="button"
+                            className="game-over__button"
+                            onClick={nextRound}
+                          >
+                            下一局
+                          </button>
+                        )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="table__east">
+                  <OpponentHand
+                    position={Pos.East}
+                    cards={playState.hands[Pos.East]}
+                    faceUp={visibility[Pos.East]}
+                    onToggleVisibility={() => toggleVisibility(Pos.East)}
+                  />
+                </div>
+              </div>
+
+              {/* ---- 底部：南家（玩家） ---- */}
+              <div className="bottom-area" ref={bottomRef}>
+                <div className="center-row center-row--playbar">
+                  <PlayBar
+                    title={playState.over
+                      ? (matchOver ? "整场结束" : "本局结束")
+                      : trickComplete
+                        ? "收墩中…"
+                        : humanTurn
+                          ? "轮到你出牌"
+                          : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
+                    hint={playState.over
+                      ? (matchOver
+                        ? "点击「新的一场」重新开始"
+                        : "点击「下一局」继续本场")
+                      : trickComplete
+                        ? "本墩已出齐，牌飞向赢墩者…"
+                        : humanTurn
+                          ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
+                          : "等待其他玩家出牌…"}
+                    canPlay={canPlay}
+                    onPlay={handlePlay}
+                    onClear={() => setSelectedCardId(null)}
+                  />
+                </div>
+                <div className="hand-row" data-player-hand={HUMAN}>
+                  <PlayerHand
+                    cards={hand}
+                    selectedCardId={selectedCardId}
+                    legalCardIds={legalCardIds}
+                    onSelectCard={handleSelectCard}
+                    fitWidth={handWidth}
+                  />
+                </div>
+              </div>
+            </div>
+          </>
+        )
+        : (
+          <div className="start-screen">
+            <div className="start-screen__title">红心大战</div>
+            <div className="start-screen__text">
+              {"一副牌、四个人、26 分 penalty point。红心与黑桃 Q 都是罚分，"
+                + "谁先到达终局线谁就出局，累计最低者赢下整场。"}
+            </div>
+            <button
+              type="button"
+              className="start-screen__button"
+              onClick={() => setNewGameOpen(true)}
+            >
+              新的一场…
+            </button>
           </div>
-          <div className="hand-row" data-player-hand={HUMAN}>
-            <PlayerHand
-              cards={hand}
-              selectedCardId={selectedCardId}
-              legalCardIds={legalCardIds}
-              onSelectCard={handleSelectCard}
-              fitWidth={handWidth}
-            />
-          </div>
-        </div>
-      </div>
+        )}
 
       <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
       <ScoreHistoryDialog
@@ -431,6 +533,13 @@ export default function App() {
         onClose={() => setScoreHistoryOpen(false)}
         rounds={rounds}
         totals={totals}
+      />
+      <NewGameDialog
+        open={newGameOpen}
+        initialTarget={targetScore}
+        hasProgress={rounds.length > 0 || (playState !== null && !playState.over)}
+        onCancel={() => setNewGameOpen(false)}
+        onStart={startMatch}
       />
     </div>
   );

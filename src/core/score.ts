@@ -31,6 +31,15 @@ export const TOTAL_PENALTY = 26;
 /** 一副牌中的红心张数 */
 export const HEART_COUNT = 13;
 
+/** 终局线默认值（penalty point） */
+export const DEFAULT_TARGET_PENALTY = 100;
+
+/** 终局线的快捷选项 */
+export const TARGET_PENALTY_PRESETS: readonly number[] = [100, 150];
+
+/** 终局线下限（自定义输入时的最小值，不设上限） */
+export const MIN_TARGET_PENALTY = 50;
+
 /** 各家的 penalty point */
 export type PenaltyPoints = Record<PlayerPosition, number>;
 
@@ -135,6 +144,17 @@ export function maxPenalty(points: PenaltyPoints): number {
 /** penalty point 表里的最低值（用于标出累计领先的一家） */
 export function minPenalty(points: PenaltyPoints): number {
   return Math.min(...CLOCKWISE_ORDER.map(player => points[player]));
+}
+
+/** 是否已有牌手的累计 penalty point 达到终局线 */
+export function reachedTarget(points: PenaltyPoints, target: number): boolean {
+  return maxPenalty(points) >= target;
+}
+
+/** 累计 penalty point 最低的一家（并列时返回多家）——整场的赢家 */
+export function lowestPenaltyPlayers(points: PenaltyPoints): PlayerPosition[] {
+  const lowest = minPenalty(points);
+  return CLOCKWISE_ORDER.filter(player => points[player] === lowest);
 }
 
 /** 把多局的 penalty point 累加起来（累计得分） */

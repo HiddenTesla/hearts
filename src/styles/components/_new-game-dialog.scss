@@ -1,0 +1,80 @@
+// ============================================================
+// NewGameDialog —— 新的一场：选择终局线
+// ============================================================
+
+@use '../tokens' as *;
+
+.new-game-dialog {
+  width: min(430px, 92vw);
+}
+
+.new-game-dialog__label {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.new-game-dialog__hint {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $text-on-dark-muted;
+}
+
+.new-game-dialog__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.new-game-dialog__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: $text-on-dark;
+  cursor: pointer;
+
+  input[type="radio"] {
+    accent-color: $color-gold;
+    cursor: pointer;
+  }
+}
+
+.new-game-dialog__input {
+  width: 88px;
+  padding: 4px 8px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  appearance: textfield;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.3);
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* 去掉 number 输入框的上下箭头，避免误点 */
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+}
+
+.new-game-dialog__error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #ff8a80;
+}
+
+.new-game-dialog__warning {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: $color-gold;
+}

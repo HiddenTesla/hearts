@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SPEED_LEVELS } from "../utils/speed.ts";
 
 interface MenuBarProps {
-  /** 点击「新的一局」 */
+  /** 点击「新的一场」（弹出选择终局线的对话框） */
   onNewGame: () => void;
   /** 点击「游戏规则」 */
   onViewRules: () => void;
@@ -124,7 +124,7 @@ export default function MenuBar({
         {openMenu === "game" && (
           <div role="menu" className="menu-bar__dropdown">
             <MenuItem onClick={() => closeThen(onNewGame)}>
-              新的一局…
+              新的一场…
             </MenuItem>
           </div>
         )}

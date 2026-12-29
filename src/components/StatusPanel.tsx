@@ -13,10 +13,12 @@ interface StatusPanelProps {
   turn: PlayerPosition;
   /** 各家剩余张数 */
   remaining: Record<PlayerPosition, number>;
-  /** 整局是否结束 */
+  /** 整局（一局）是否结束 */
   over: boolean;
   /** 本墩已出齐、正在收墩 */
   trickComplete?: boolean;
+  /** 终局线：累计 penalty point 达到它则整场结束 */
+  target: number;
   /** 各家已累计的 penalty point */
   penalty: PenaltyPoints;
 }
@@ -34,6 +36,7 @@ export default function StatusPanel({
   remaining,
   over,
   trickComplete = false,
+  target,
   penalty,
 }: StatusPanelProps) {
   // penalty point 最多的一家标出来（分越高越「输」）
@@ -52,6 +55,10 @@ export default function StatusPanel({
         <span className="status-panel__value status-panel__value--current">
           {over ? "已结束" : trickComplete ? "收墩中" : POSITION_NAME_ZH[turn]}
         </span>
+      </div>
+      <div className="status-panel__row">
+        <span className="status-panel__label">终局线</span>
+        <span className="status-panel__value">{target}</span>
       </div>
       <div className="status-panel__row status-panel__row--counts">
         {ORDER.map(player => (
