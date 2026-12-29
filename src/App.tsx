@@ -21,6 +21,7 @@ import {
   SUIT_SYMBOL,
 } from "./core/types.ts";
 import { useUiScale } from "./hooks/useUiScale.ts";
+import { type UndoSnapshot } from "./app/types.ts";
 import MenuBar from "./components/MenuBar.tsx";
 import StatusPanel from "./components/StatusPanel.tsx";
 import OpponentHand from "./components/OpponentHand.tsx";
@@ -35,6 +36,8 @@ const AI_DELAY_MS = 650;
 export default function App() {
   const uiStyle = useUiScale();
   const [playState, setPlayState] = useState<PlayState>(() => createPlayState(deal()));
+  /** 撤销栈（玩家与 AI 的出牌都会压栈） */
+  const [history, setHistory] = useState<UndoSnapshot[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -53,6 +56,7 @@ export default function App() {
 
   const newGame = useCallback(() => {
     setPlayState(createPlayState(deal()));
+    setHistory([]);
     setSelectedCardId(null);
   }, []);
 
@@ -64,6 +68,8 @@ export default function App() {
       const hand = playState.hands[player];
       if (hand.length === 0) return;
       const card = aiChooseCard(hand);
+      // 压入撤销点（AI 出牌前的状态）
+      setHistory(prev => [...prev, { manual: false, state: playState }]);
       setPlayState(prev => playCard(prev, player, card));
     }, AI_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -83,9 +89,54 @@ export default function App() {
 
   const handlePlay = () => {
     if (!selectedCard) return;
+    // 压入撤销点（玩家出牌前的状态）；记录打出的牌，撤销后自动选中
+    setHistory(prev => [...prev, {
+      manual: true,
+      played: [selectedCard],
+      state: playState,
+    }]);
     setPlayState(prev => playCard(prev, HUMAN, selectedCard));
     setSelectedCardId(null);
   };
+
+  /** 这个快照恢复后，是不是轮到本方（玩家）出牌 */
+  function isHumanTurnSnapshot(snap: UndoSnapshot): boolean {
+    return snap.state.turn === HUMAN;
+  }
+
+  /**
+   * 撤销目标：从 history 末尾向前找最近一个「恢复后轮到本方出牌」的快照。
+   * 也就是回到上一次本方出牌之前（中间 AI 的出牌一并撤回）。
+   */
+  function resolveUndo(): { idx: number; steps: number } | null {
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (isHumanTurnSnapshot(history[i])) {
+        return { idx: i, steps: history.length - i };
+      }
+    }
+    return null;
+  }
+
+  const undoTarget = resolveUndo();
+  const undoTitle = !undoTarget
+    ? "暂无可撤销的操作"
+    : `撤销 ${undoTarget.steps} 步，回到上一次你出牌之前`;
+
+  /** 撤销：回到上一次本方出牌的决策点（见 resolveUndo） */
+  function undo() {
+    if (!undoTarget) return;
+    const snap = history[undoTarget.idx];
+    if (!snap) return;
+    setHistory(prev => prev.slice(0, undoTarget.idx));
+    setPlayState(snap.state);
+    // 撤销回到出牌前：把刚打出的牌放回手牌后保持选中
+    if (snap.manual && snap.played && snap.played.length > 0) {
+      setSelectedCardId(snap.played[0].id);
+    }
+    else {
+      setSelectedCardId(null);
+    }
+  }
 
   const remaining = remainingCounts(playState);
   const lastTrick = playState.tricks.length > 0
@@ -126,6 +177,17 @@ export default function App() {
               over={playState.over}
               lastWinner={lastTrick?.winner ?? null}
             />
+            <div className="action-row">
+              <button
+                type="button"
+                className="undo-button"
+                onClick={undo}
+                disabled={!undoTarget}
+                title={undoTitle}
+              >
+                ↩ 撤销{undoTarget ? `（${undoTarget.steps}）` : ""}
+              </button>
+            </div>
             {playState.over && (
               <div className="game-over">
                 <div className="game-over__title">本局结束</div>

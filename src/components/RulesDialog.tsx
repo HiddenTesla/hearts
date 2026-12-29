@@ -19,6 +19,7 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
             <div className="rules-dialog__text">
               一副牌（无大小王），四家各 13 张；每墩每人出一张牌；
               出牌顺序为顺时针：南 → 西 → 北 → 东。
+              支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前。
             </div>
           </div>
           <div className="rules-dialog__item">

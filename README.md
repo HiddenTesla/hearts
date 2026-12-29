@@ -23,6 +23,7 @@ npm run lint     # 仅 lint
 | 出牌顺序 | **顺时针**：南 → 西 → 北 → 东 → 南 |
 | 对手 | 北 / 西 / 东 由 AI 控制，出牌间隔 650ms，策略为「出最小的一张」 |
 | 墩的赢家 | 暂用「点数最大者」占位（正式规则待定） |
+| 撤销 | 回到上一次本方出牌之前（中间 AI 的出牌一并撤回，出过的牌自动重新选中） |
 
 ### 暂未实现
 
@@ -50,6 +51,7 @@ src/
 │   ├── StatusPanel.tsx    # 左上角局况
 │   ├── MenuBar.tsx        # 顶部菜单栏
 │   └── RulesDialog.tsx    # 规则说明
+├── app/types.ts         # App 层共享类型（撤销快照）
 ├── hooks/useUiScale.ts  # 窗口变矮时整体等比缩放
 ├── styles/              # SCSS（与 shengji 相同的目录约定）
 └── App.tsx              # 主界面组装
