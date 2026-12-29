@@ -3,7 +3,7 @@
 // 当前阶段只做「发牌 + 出牌」：出牌合法性、大小判定、计分均暂不做。
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { aiChooseCard } from "./core/ai.ts";
 import { deal } from "./core/deck.ts";
 import {
@@ -21,6 +21,7 @@ import {
   SUIT_SYMBOL,
 } from "./core/types.ts";
 import { useUiScale } from "./hooks/useUiScale.ts";
+import { SPEED_MULTIPLIERS } from "./utils/speed.ts";
 import { type UndoSnapshot } from "./app/types.ts";
 import MenuBar from "./components/MenuBar.tsx";
 import StatusPanel from "./components/StatusPanel.tsx";
@@ -40,6 +41,13 @@ export default function App() {
   const [history, setHistory] = useState<UndoSnapshot[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  /** 游戏速度档位（1..5）：越小倍率越快，控制 AI 出牌间隔 */
+  const [gameSpeed, setGameSpeed] = useState(3);
+  /** 增强鼠标右键：右键 = 点「出牌」，同时屏蔽浏览器右键菜单 */
+  const [rightClickConfirm, setRightClickConfirm] = useState(true);
+
+  const gameDelay = (baseMs: number) =>
+    Math.round(baseMs * SPEED_MULTIPLIERS[gameSpeed - 1]);
 
   /** 底部手牌区宽度：用于自动收紧手牌重叠步长 */
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -71,9 +79,10 @@ export default function App() {
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { manual: false, state: playState }]);
       setPlayState(prev => playCard(prev, player, card));
-    }, AI_DELAY_MS);
+    }, gameDelay(AI_DELAY_MS));
     return () => window.clearTimeout(timer);
-  }, [playState]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playState, gameSpeed]);
 
   const hand = playState.hands[HUMAN];
   const selectedCard = useMemo(
@@ -147,9 +156,33 @@ export default function App() {
     ? `${SUIT_SYMBOL[selectedCard.suit]} ${RANK_NAME[selectedCard.rank]}`
     : null;
 
+  /**
+   * 增强鼠标右键：右键 = 点「出牌」。
+   * 开关打开时屏蔽浏览器右键菜单（弹窗里也只屏蔽，不触发动作）；
+   * 只在「轮到自己且已选牌」时生效，其余时候右键什么也不做。
+   */
+  function handleContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
+    if (!rightClickConfirm) return;
+    event.preventDefault();
+    const target = event.target;
+    if (target instanceof Element && target.closest(".dialog-mask")) {
+      return;
+    }
+    if (humanTurn && selectedCard) {
+      handlePlay();
+    }
+  }
+
   return (
-    <div className="app" style={uiStyle}>
-      <MenuBar onNewGame={newGame} onShowRules={() => setRulesOpen(true)} />
+    <div className="app" style={uiStyle} onContextMenu={handleContextMenu}>
+      <MenuBar
+        onNewGame={newGame}
+        onViewRules={() => setRulesOpen(true)}
+        gameSpeed={gameSpeed}
+        onChangeSpeed={setGameSpeed}
+        rightClickConfirm={rightClickConfirm}
+        onChangeRightClick={setRightClickConfirm}
+      />
 
       <StatusPanel
         trickNumber={playState.trick.number}
@@ -216,7 +249,7 @@ export default function App() {
                   ? "轮到你出牌"
                   : `${POSITION_NAME_ZH[playState.turn]}出牌中…`}
               hint={playState.over
-                ? "点击右上角「新一局」开始下一局"
+                ? "点击「新一局」开始下一局"
                 : humanTurn
                   ? (selectedLabel ? `已选：${selectedLabel}` : "点击下方手牌选择一张牌")
                   : "等待其他玩家出牌…"}
