@@ -1,6 +1,7 @@
 // ============================================================
 // 出牌状态机：墩 / 回合 / 顺时针轮转
 // 规则：首墩由持 2♣ 者领出且必须出 2♣；有领出花色必须跟出，无则可出任意牌；
+// 首墩不可出红桃或黑桃 Q；heartbreak 前不可领出红桃（均以「别无选择」除外）；
 // 本墩赢家为领出花色中点数最大者，并成为下一墩领出者。
 // ============================================================
 
@@ -55,6 +56,20 @@ function isClubTwo(card: Card): boolean {
   return card.suit === Suit.Club && card.rank === Rank.Two;
 }
 
+/** 是否为黑桃 Q（首墩禁出） */
+function isSpadeQueen(card: Card): boolean {
+  return card.suit === Suit.Spade && card.rank === Rank.Queen;
+}
+
+/** 本局是否已发生 heartbreak（有人领出或垫过红桃） */
+export function isHeartBroken(state: PlayState): boolean {
+  const played = [
+    ...state.tricks.flatMap(trick => trick.plays),
+    ...state.trick.plays,
+  ];
+  return played.some(play => play.card.suit === Suit.Heart);
+}
+
 /** 找出手持草花 2 的玩家；找不到时退回南家（正常一副 52 张牌必然能找到） */
 function findClubTwoHolder(hands: Hands): PlayerPosition {
   for (const player of CLOCKWISE_ORDER) {
@@ -106,23 +121,44 @@ export function trickWinner(plays: Play[]): PlayerPosition {
  * 某家当前可出的牌：
  * - 首墩领出：只能出草花 2；
  * - 其他领出：任意一张；
- * - 跟出：手中若有领出花色，必须出该花色；若没有，可出任意一张。
+ * - 跟出：手中若有领出花色，必须出该花色；若没有，可出任意一张；
+ * - 首墩不可出红桃或黑桃 Q，除非别无选择；
+ * - heartbreak 未发生前不可领出红桃，除非别无选择。
  */
 export function legalCards(state: PlayState, player: PlayerPosition): Card[] {
   const hand = state.hands[player];
   if (hand.length === 0) return [];
 
-  if (state.trick.plays.length === 0) {
+  const isLead = state.trick.plays.length === 0;
+  let candidates: Card[];
+  if (isLead) {
     if (state.trick.number === 1) {
       const clubTwo = hand.find(isClubTwo);
-      if (clubTwo) return [clubTwo];
+      candidates = clubTwo ? [clubTwo] : hand;
+    } else {
+      candidates = hand;
     }
-    return hand;
+  } else {
+    const leadSuit = state.trick.plays[0].card.suit;
+    const sameSuit = hand.filter(card => card.suit === leadSuit);
+    candidates = sameSuit.length > 0 ? sameSuit : hand;
   }
 
-  const leadSuit = state.trick.plays[0].card.suit;
-  const sameSuit = hand.filter(card => card.suit === leadSuit);
-  return sameSuit.length > 0 ? sameSuit : hand;
+  // 首墩不可出红桃或黑桃 Q（别无选择时可出）
+  if (state.trick.number === 1) {
+    const safe = candidates.filter(
+      card => card.suit !== Suit.Heart && !isSpadeQueen(card),
+    );
+    if (safe.length > 0) candidates = safe;
+  }
+
+  // heartbreak 未发生时不可领出红桃（别无选择时可领出）
+  if (isLead && !isHeartBroken(state)) {
+    const noHearts = candidates.filter(card => card.suit !== Suit.Heart);
+    if (noHearts.length > 0) candidates = noHearts;
+  }
+
+  return candidates;
 }
 
 /** 某张牌是否是某家当前可合法打出的牌 */
