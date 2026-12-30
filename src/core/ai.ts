@@ -306,12 +306,20 @@ export function aiChooseCard(state: PlayState, player: PlayerPosition): Card {
     : chooseDiscard(ctx, legal);
 }
 
+/** 是否为草花 2（首墩必须打掉） */
+function isClubTwo(card: Card): boolean {
+  return card.suit === Suit.Club && card.rank === Rank.Two;
+}
+
 /**
  * 一张牌「该传走」的程度：越高越危险，越应该传出去。
- * 黑桃 Q 最该传走；红心是罚分牌；高点数牌容易赢墩吃罚分。
+ * 黑桃 Q 最该传走；红心是罚分牌；高点数牌容易赢墩吃罚分；
+ * 草花 2 虽小，但首墩必须打掉、留着当不了小牌用，
+ * 实际价值与草花 K 相当，同样优先传走。
  */
 function passDanger(card: Card): number {
-  let score = card.rank;
+  // 草花 2 按草花 K 的「危险程度」计
+  let score = isClubTwo(card) ? Rank.King : card.rank;
   if (card.suit === Suit.Heart) score += 4;
   if (card.suit === Suit.Spade) {
     score += 2;
