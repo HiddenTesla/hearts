@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { type Card, type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
 import { type Trick } from "../core/play.ts";
-import { trickPenalty } from "../core/score.ts";
+import { type ScoringRules, trickPenalty } from "../core/score.ts";
 import { cssVars } from "../utils/cssVars.ts";
 import CardComponent from "./CardComponent.tsx";
 
@@ -20,6 +20,8 @@ interface TrickAreaProps {
   over: boolean;
   /** 上一墩（第 1 墩为 null） */
   lastTrick: Trick | null;
+  /** 当前计分规则（影响本墩得分的显示，如方块 J 为 -10 分） */
+  rules: ScoringRules;
   /** 正在播放收墩飞行动画的牌 id */
   animatingCardIds: ReadonlySet<string>;
 }
@@ -48,11 +50,12 @@ export default function TrickArea({
   turn,
   over,
   lastTrick,
+  rules,
   animatingCardIds,
 }: TrickAreaProps) {
   const played = trick.plays.length;
-  /** 本墩的 penalty point（红心 1 分 / 黑桃 Q 13 分） */
-  const trickPoints = trickPenalty(trick);
+  /** 本墩的得分（红心 1 分 / 黑桃 Q 13 分；开启 Jack of Diamonds 时方块 J 为 -10 分） */
+  const trickPoints = trickPenalty(trick, rules);
   /**
    * 「显示上墩」手动开关（仅界面状态，不参与撤销）：
    * 勾选后上一墩的牌显示在左侧（保持清晰），本墩半透明显示。
@@ -95,8 +98,13 @@ export default function TrickArea({
         <div className="trick-area__trick-no">第 {trick.number} 墩</div>
         <div className="trick-area__played">
           已出 {played} / 4 张
-          {trickPoints > 0 && (
-            <span className="trick-area__points">· 本墩 {trickPoints} 分</span>
+          {trickPoints !== 0 && (
+            <span className={trickPoints < 0
+              ? "trick-area__points trick-area__points--negative"
+              : "trick-area__points"}
+            >
+              · 本墩 {trickPoints} 分
+            </span>
           )}
         </div>
         <div className="trick-area__leader">

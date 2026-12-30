@@ -154,11 +154,27 @@
   font-size: 13px;
   color: $text-on-dark-muted;
 
-  /* 得分最多的一家 */
+  /* 得分最多的一家（本局已得分行） */
   &--worst {
     color: $color-gold;
     font-weight: 700;
   }
+
+  /* 累计得分唯一最低的一家（胜者，带皇冠） */
+  &--lead {
+    color: #7ee787;
+    font-weight: 700;
+  }
+}
+
+/* 皇冠胜者标记（跟在最低累计得分后面） */
+.status-panel__crown {
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  fill: $color-gold;
+  filter: drop-shadow(0 0 2px rgba(255, 215, 0, 0.55));
 }
 
 /* ---- 未开局时的首屏 ---- */

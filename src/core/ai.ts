@@ -10,7 +10,13 @@
 import { createDeck } from "./deck.ts";
 import { PASS_COUNT } from "./pass.ts";
 import { type Play, type PlayState, legalCards } from "./play.ts";
-import { cardPenalty, isSpadeQueen } from "./score.ts";
+import {
+  DEFAULT_SCORING_RULES,
+  type ScoringRules,
+  cardPenalty,
+  isDiamondJack,
+  isSpadeQueen,
+} from "./score.ts";
 import {
   type Card,
   type CardId,
@@ -39,9 +45,15 @@ interface AiContext {
   spadeQueenPlayed: boolean;
   /** 已经打出的红心张数 */
   heartsPlayed: number;
+  /** 当前的计分规则（影响方块 J 的估值） */
+  rules: ScoringRules;
 }
 
-function buildContext(state: PlayState, player: PlayerPosition): AiContext {
+function buildContext(
+  state: PlayState,
+  player: PlayerPosition,
+  rules: ScoringRules,
+): AiContext {
   const hand = state.hands[player];
   const playedIds = new Set<CardId>();
   const voids: Record<PlayerPosition, Set<Suit>> = {
@@ -79,6 +91,7 @@ function buildContext(state: PlayState, player: PlayerPosition): AiContext {
     unseen,
     spadeQueenPlayed,
     heartsPlayed,
+    rules,
   };
 }
 
@@ -92,9 +105,9 @@ function currentBestPlay(plays: Play[]): Play {
   return best;
 }
 
-/** 本墩已出的牌合计的 penalty point */
-function currentTrickPenalty(plays: Play[]): number {
-  return plays.reduce((sum, play) => sum + cardPenalty(play.card), 0);
+/** 本墩已出的牌合计的得分（含开启 Jack of Diamonds 时的方块 J 负分） */
+function currentTrickPenalty(plays: Play[], rules: ScoringRules): number {
+  return plays.reduce((sum, play) => sum + cardPenalty(play.card, rules), 0);
 }
 
 /** 我出完这张牌之后，本墩还会出牌的玩家（按出牌顺序） */
@@ -174,12 +187,15 @@ function chooseLead(ctx: AiContext, legal: Card[]): Card {
     // 粗略的赢墩概率：没有更大的牌在对手手里则必赢
     const winProb = higher === 0 ? 1 : 1 / (higher + 1);
 
-    // 赢墩代价：可能吃到的罚分 − 拿到领出权的好处（小幅）
-    const penaltyIfWin = estimateWinRisk(ctx, card.suit, card, playersAfter);
+    // 赢墩代价：可能吃到的罚分 + 自己这张牌的得分 − 拿到领出权的好处（小幅）
+    const penaltyIfWin = estimateWinRisk(ctx, card.suit, card, playersAfter)
+      + cardPenalty(card, ctx.rules);
     const winCost = penaltyIfWin - 0.4;
 
-    // 输墩代价：安全地甩掉高点数牌是好事（负代价）
-    const loseCost = -(card.rank / 14) * 0.5;
+    // 输墩代价：安全地甩掉高点数牌是好事（负代价）；
+    // 但方块 J 是 -10 分的好牌，输掉它要算损失
+    const loseCost = -(card.rank / 14) * 0.5
+      + (ctx.rules.jackOfDiamonds && isDiamondJack(card) ? 8 : 0);
 
     let cost = winProb * winCost + (1 - winProb) * loseCost;
     // 一般偏好小牌（把大牌留作控制）
@@ -202,7 +218,7 @@ function chooseLead(ctx: AiContext, legal: Card[]): Card {
 function chooseFollow(ctx: AiContext, legal: Card[], leadSuit: Suit): Card {
   const plays = ctx.state.trick.plays;
   const currentBest = currentBestPlay(plays);
-  const penaltyNow = currentTrickPenalty(plays);
+  const penaltyNow = currentTrickPenalty(plays, ctx.rules);
   const playersAfter = playersAfterMe(ctx.state, ctx.player);
 
   let best = legal[0];
@@ -215,7 +231,7 @@ function chooseFollow(ctx: AiContext, legal: Card[], leadSuit: Suit): Card {
 
     if (winsNow) {
       const penaltyIfWin = penaltyNow
-        + cardPenalty(card)
+        + cardPenalty(card, ctx.rules)
         + estimateWinRisk(ctx, leadSuit, card, playersAfter);
       // 赢墩：吃罚分 + 花掉大牌的代价 − 拿到领出权的好处
       cost = penaltyIfWin + (card.rank / 14) * 0.4 - 0.5;
@@ -250,6 +266,9 @@ function chooseDiscard(ctx: AiContext, legal: Card[]): Card {
     if (isSpadeQueen(card)) {
       // 黑桃 Q 最该垫掉
       cost = -100;
+    } else if (ctx.rules.jackOfDiamonds && isDiamondJack(card)) {
+      // 方块 J 是 -10 分，绝对不垫（留着设设法赢下它）
+      cost = 100;
     } else if (card.suit === Suit.Heart) {
       // 红心也是罚分，优先垫掉点数大的（留着更容易赢墩）
       cost = -50 - card.rank;
@@ -284,14 +303,18 @@ function chooseDiscard(ctx: AiContext, legal: Card[]): Card {
  * AI 出牌：从当前合法牌里挑一张。
  * 只看自己的手牌、本墩与已出的牌（不偷看其他家手牌）。
  */
-export function aiChooseCard(state: PlayState, player: PlayerPosition): Card {
+export function aiChooseCard(
+  state: PlayState,
+  player: PlayerPosition,
+  rules: ScoringRules = DEFAULT_SCORING_RULES,
+): Card {
   const legal = legalCards(state, player);
   if (legal.length === 0) {
     throw new Error("aiChooseCard: 无合法牌可出");
   }
   if (legal.length === 1) return legal[0];
 
-  const ctx = buildContext(state, player);
+  const ctx = buildContext(state, player, rules);
   const plays = state.trick.plays;
 
   // 领出
@@ -317,7 +340,9 @@ function isClubTwo(card: Card): boolean {
  * 草花 2 虽小，但首墩必须打掉、留着当不了小牌用，
  * 实际价值与草花 K 相当，同样优先传走。
  */
-function passDanger(card: Card): number {
+function passDanger(card: Card, rules: ScoringRules): number {
+  // 开启 Jack of Diamonds：方块 J 是 -10 分的好牌，绝不传走
+  if (rules.jackOfDiamonds && isDiamondJack(card)) return -100;
   // 草花 2 按草花 K 的「危险程度」计
   let score = isClubTwo(card) ? Rank.King : card.rank;
   if (card.suit === Suit.Heart) score += 4;
@@ -332,11 +357,14 @@ function passDanger(card: Card): number {
  * AI 选传牌：从自己的手牌里挑出最危险（passDanger 最高）的 PASS_COUNT 张。
  * 注意：选牌只基于自己刚发到的手牌，不会把别人传来的牌再传出去。
  */
-export function aiChoosePass(hand: Card[]): Card[] {
+export function aiChoosePass(
+  hand: Card[],
+  rules: ScoringRules = DEFAULT_SCORING_RULES,
+): Card[] {
   if (hand.length < PASS_COUNT) {
     throw new Error("aiChoosePass: 手牌不足，无法传牌");
   }
   return [...hand]
-    .sort((a, b) => passDanger(b) - passDanger(a))
+    .sort((a, b) => passDanger(b, rules) - passDanger(a, rules))
     .slice(0, PASS_COUNT);
 }

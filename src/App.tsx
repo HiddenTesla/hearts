@@ -26,6 +26,7 @@ import {
 } from "./core/play.ts";
 import {
   type RoundRecord,
+  type ScoringRules,
   DEFAULT_TARGET_PENALTY,
   computePenaltyPoints,
   lowestPenaltyPlayers,
@@ -104,6 +105,10 @@ export default function App() {
   const [gameSpeed, setGameSpeed] = useState(3);
   /** 增强鼠标右键：右键 = 点「出牌」，同时屏蔽浏览器右键菜单 */
   const [rightClickConfirm, setRightClickConfirm] = useState(true);
+  /** 可选规则 Jack of Diamonds：开启后方块 J 计 -10 分（不算 penalty card，首墩可出） */
+  const [jackOfDiamonds, setJackOfDiamonds] = useState(false);
+  /** 当前计分规则（传给计分 / AI / 界面） */
+  const scoringRules = useMemo<ScoringRules>(() => ({ jackOfDiamonds }), [jackOfDiamonds]);
   /**
    * 各家手牌的显示 / 隐藏：对手默认只看牌背，点「显示」可翻开验看。
    * 南家（本方手牌）始终明牌，不参与切换（同 shengji）。
@@ -154,8 +159,11 @@ export default function App() {
     return tricks;
   }, [playState, trickComplete]);
 
-  /** 本局各家的 penalty point（红心 1 分 / 黑桃 Q 13 分，赢墩者获得该墩全部分） */
-  const penalty = useMemo(() => computePenaltyPoints(scoredTricks), [scoredTricks]);
+  /** 本局各家的 penalty point（红心 1 分 / 黑桃 Q 13 分；开启 Jack of Diamonds 时方块 J 为 -10 分） */
+  const penalty = useMemo(
+    () => computePenaltyPoints(scoredTricks, scoringRules),
+    [scoredTricks, scoringRules],
+  );
 
   /**
    * 计分版：各局的计分记录。
@@ -224,9 +232,10 @@ export default function App() {
     setPassPhase({ round: roundNumber, direction, hands });
   }, []);
 
-  /** 开始新的一场：清空计分版、采用新的终局线，从第 1 局重新开始 */
-  const startMatch = useCallback((target: number) => {
+  /** 开始新的一场：清空计分版、采用新的终局线与可选规则，从第 1 局重新开始 */
+  const startMatch = useCallback((target: number, jack: boolean) => {
     setTargetScore(target);
+    setJackOfDiamonds(jack);
     setRoundRecords([]);
     setNewGameOpen(false);
     beginRound(1);
@@ -251,7 +260,7 @@ export default function App() {
     const player = playState.turn;
     const timer = window.setTimeout(() => {
       if (playState.hands[player].length === 0) return;
-      const card = aiChooseCard(playState, player);
+      const card = aiChooseCard(playState, player, scoringRules);
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { kind: "play", manual: false, state: playState }]);
       animatePlayedCards(player, [card], setAnimatingCardIds);
@@ -259,7 +268,7 @@ export default function App() {
     }, gameDelay(AI_DELAY_MS));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playState, gameSpeed]);
+  }, [playState, gameSpeed, scoringRules]);
 
   // ---- 收墩：本墩出齐后稍等，再把 4 张牌飞往赢墩者手中，动画结束后开下一墩 ----
   useEffect(() => {
@@ -330,11 +339,11 @@ export default function App() {
   /** 提示：让 AI 替本方选牌（只选中，不自动出牌 / 传牌） */
   const handleHint = () => {
     if (passPhase) {
-      setPassSelection(aiChoosePass(passPhase.hands[HUMAN]).map(card => card.id));
+      setPassSelection(aiChoosePass(passPhase.hands[HUMAN], scoringRules).map(card => card.id));
       return;
     }
     if (playState && humanTurn) {
-      const card = aiChooseCard(playState, HUMAN);
+      const card = aiChooseCard(playState, HUMAN, scoringRules);
       setSelectedCardId(card.id);
     }
   };
@@ -377,9 +386,9 @@ export default function App() {
 
     const picks = {
       [Pos.South]: humanPicks,
-      [Pos.West]: aiChoosePass(passPhase.hands[Pos.West]),
-      [Pos.North]: aiChoosePass(passPhase.hands[Pos.North]),
-      [Pos.East]: aiChoosePass(passPhase.hands[Pos.East]),
+      [Pos.West]: aiChoosePass(passPhase.hands[Pos.West], scoringRules),
+      [Pos.North]: aiChoosePass(passPhase.hands[Pos.North], scoringRules),
+      [Pos.East]: aiChoosePass(passPhase.hands[Pos.East], scoringRules),
     };
     const passedHands = applyPass(passPhase.hands, picks, passPhase.direction);
     // 压入撤销点（传牌前的状态）：撤销后回到传牌阶段，可重新选 3 张牌
@@ -628,6 +637,7 @@ export default function App() {
                         turn={playState.turn}
                         over={playState.over}
                         lastTrick={lastTrick}
+                        rules={scoringRules}
                         animatingCardIds={animatingCardIds}
                       />
                     )
@@ -797,11 +807,13 @@ export default function App() {
         open={trackerOpen}
         plays={playedCards}
         hands={playState ? playState.hands : EMPTY_HANDS}
+        jackOfDiamonds={jackOfDiamonds}
         onClose={() => setTrackerOpen(false)}
       />
       <NewGameDialog
         open={newGameOpen}
         initialTarget={targetScore}
+        initialJackOfDiamonds={jackOfDiamonds}
         hasProgress={rounds.length > 0
           || passPhase !== null
           || receivedPhase !== null

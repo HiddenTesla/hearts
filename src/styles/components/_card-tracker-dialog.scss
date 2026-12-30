@@ -128,6 +128,12 @@
     border-color: rgba(255, 215, 0, 0.5);
   }
 
+  /* 负分牌（开启 Jack of Diamonds 后的方块 J，不算罚分牌） */
+  &--bonus {
+    background: rgba(126, 231, 135, 0.14);
+    border-color: rgba(126, 231, 135, 0.55);
+  }
+
   /* 该牌已经没有看不到的了 */
   &--gone {
     opacity: 0.45;

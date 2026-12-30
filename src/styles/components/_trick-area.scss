@@ -50,6 +50,11 @@
 .trick-area__points {
   font-weight: 600;
   color: $color-gold;
+
+  /* 本墩得分为负（方块 J 的 -10 分） */
+  &--negative {
+    color: #7ee787;
+  }
 }
 
 .trick-area__leader {

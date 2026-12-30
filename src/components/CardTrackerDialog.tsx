@@ -29,6 +29,8 @@ interface CardTrackerDialogProps {
   plays: Card[];
   /** 四家当前手牌（用于按视角排除本家手牌） */
   hands: Hands;
+  /** 是否开启 Jack of Diamonds（方块 J 为 -10 分） */
+  jackOfDiamonds: boolean;
   onClose: () => void;
 }
 
@@ -80,6 +82,7 @@ export default function CardTrackerDialog({
   open,
   plays,
   hands,
+  jackOfDiamonds,
   onClose,
 }: CardTrackerDialogProps) {
   /** 视角：默认本方（南家），剩余 = 对手手里看不到的牌；裁判 = 不排除任何手牌 */
@@ -125,7 +128,8 @@ export default function CardTrackerDialog({
           {(seat === "referee"
             ? "剩余 = 全副牌(52) − 已出"
             : `剩余 = 全副牌(52) − 已出 − ${seatName}手牌`)
-            + "（自己看不到的牌）；红心与黑桃 Q 为罚分牌，已高亮。"}
+            + "（自己看不到的牌）；红心与黑桃 Q 为罚分牌，已高亮。"
+            + (jackOfDiamonds ? "方块 J 为 -10 分（不算罚分牌）。" : "")}
         </div>
 
         <div className="tracker">
@@ -192,6 +196,7 @@ export default function CardTrackerDialog({
                       rank={rank}
                       played={playedOf(suit, rank)}
                       unseen={unseenOf(suit, rank)}
+                      jackOfDiamonds={jackOfDiamonds}
                     />
                   ))}
                 </div>
@@ -217,6 +222,7 @@ function TrackerCell({
   rank,
   played,
   unseen,
+  jackOfDiamonds,
 }: {
   suit: Suit;
   rank: Rank;
@@ -224,19 +230,27 @@ function TrackerCell({
   played: number;
   /** 还有几张是看不到的（排除本家手牌；0 / 1） */
   unseen: number;
+  /** 是否开启 Jack of Diamonds（方块 J 为 -10 分，不算罚分牌） */
+  jackOfDiamonds: boolean;
 }) {
-  const penalty = cardPenalty({ id: cardIdOf(suit, rank), suit, rank });
+  const penalty = cardPenalty({ id: cardIdOf(suit, rank), suit, rank }, { jackOfDiamonds });
   const className = [
     "tracker-cell",
     penalty > 0 ? "tracker-cell--penalty" : "",
+    penalty < 0 ? "tracker-cell--bonus" : "",
     unseen === 0 ? "tracker-cell--gone" : "",
   ].filter(Boolean).join(" ");
+  const penaltyNote = penalty > 0
+    ? ` · 罚分牌（${penalty} 分）`
+    : penalty < 0
+      ? ` · 方块 J（${penalty} 分，不算罚分牌）`
+      : "";
 
   return (
     <div
       className={className}
       title={`${SUIT_NAME_ZH[suit]} ${RANK_NAME[rank]}：已出 ${played}，`
-        + `还剩 ${unseen} 张${penalty > 0 ? ` · 罚分牌（${penalty} 分）` : ""}`}
+        + `还剩 ${unseen} 张${penaltyNote}`}
     >
       <span className="tracker-cell__rank">
         {RANK_NAME[rank]}

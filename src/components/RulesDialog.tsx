@@ -32,6 +32,9 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
               计分（penalty point）：每张红心计 1 分，黑桃 Q 计 13 分，其余牌不计分；
               赢下一墩的人获得该墩的全部 penalty point。
               特例：若某人赢下黑桃 Q 与全部 13 张红心，其得 0 分，其余三家各得 26 分。
+              可选规则 Jack of Diamonds（「新的一场」里勾选，默认不开启）：
+              开启后方块 J 不再是 0 分而是 -10 分；它不算罚分牌，因此可在首墩打出；
+              即使触发了「全收」特例，方块 J 的 -10 分也照样计入。
               每局结束后各家的 penalty point 会逐局累计：「查看 → 计分版」按局列出本局分与
               该局结束时的累计得分，方便看谁从何时开始领先或落后。
               「查看 → 计牌器」按花色列出每张牌是否已出、还剩几张，

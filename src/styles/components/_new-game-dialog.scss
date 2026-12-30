@@ -1,5 +1,5 @@
 // ============================================================
-// NewGameDialog —— 新的一场：选择终局线
+// NewGameDialog —— 新的一场：选择终局线与可选规则
 // ============================================================
 
 @use '../tokens' as *;
@@ -70,6 +70,32 @@
   margin-top: 8px;
   font-size: 12px;
   color: #ff8a80;
+}
+
+/* 可选规则区（与终局线用分隔线隔开） */
+.new-game-dialog__section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid $divider-on-dark;
+
+  .new-game-dialog__hint {
+    margin-bottom: 0;
+  }
+}
+
+.new-game-dialog__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 6px;
+  font-size: 15px;
+  color: $text-on-dark;
+  cursor: pointer;
+
+  input[type="checkbox"] {
+    accent-color: $color-gold;
+    cursor: pointer;
+  }
 }
 
 .new-game-dialog__warning {

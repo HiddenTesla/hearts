@@ -1,8 +1,8 @@
 // ============================================================
 // 新的一场弹窗（游戏 → 新的一场… / 首屏按钮 / 整场结束后的按钮）
-// 唯一设置是「终局线」：某一局结束时，任一家的累计 penalty point 达到它，
-// 整场即结束，累计最低者获胜。
-// 默认 100，另有 150 可选，也可自定义（下限 50，不设上限）。
+// 设置一：终局线 —— 某一局结束时，任一家的累计 penalty point 达到它，
+// 整场即结束，累计最低者获胜。默认 100，另有 150 可选，也可自定义（下限 50，不设上限）。
+// 设置二：可选规则 Jack of Diamonds（方块 J 计 -10 分），默认不开启。
 // 样式：src/styles/components/_new-game-dialog.scss（BEM）
 // ============================================================
 
@@ -17,16 +17,19 @@ interface NewGameDialogProps {
   open: boolean;
   /** 打开时预选的终局线（沿用上一场的选择） */
   initialTarget: number;
+  /** 打开时预选的可选规则 Jack of Diamonds（默认不开启） */
+  initialJackOfDiamonds: boolean;
   /** 是否已有进度（开场会清空计分版） */
   hasProgress: boolean;
   onCancel: () => void;
-  /** 确认开始：target = 终局线 */
-  onStart: (target: number) => void;
+  /** 确认开始：target = 终局线，jackOfDiamonds = 是否开启 Jack of Diamonds */
+  onStart: (target: number, jackOfDiamonds: boolean) => void;
 }
 
 export default function NewGameDialog({
   open,
   initialTarget,
+  initialJackOfDiamonds,
   hasProgress,
   onCancel,
   onStart,
@@ -35,8 +38,10 @@ export default function NewGameDialog({
   const [preset, setPreset] = useState<number | null>(DEFAULT_TARGET_PENALTY);
   /** 自定义输入的原始文本 */
   const [customText, setCustomText] = useState("");
+  /** 可选规则 Jack of Diamonds（方块 J 计 -10 分） */
+  const [jackOfDiamonds, setJackOfDiamonds] = useState(false);
 
-  // 每次打开都按 initialTarget 重置表单
+  // 每次打开都按 initialTarget / initialJackOfDiamonds 重置表单
   useEffect(() => {
     if (!open) return;
     if (TARGET_PENALTY_PRESETS.includes(initialTarget)) {
@@ -47,7 +52,8 @@ export default function NewGameDialog({
       setPreset(null);
       setCustomText(String(initialTarget));
     }
-  }, [open, initialTarget]);
+    setJackOfDiamonds(initialJackOfDiamonds);
+  }, [open, initialTarget, initialJackOfDiamonds]);
 
   if (!open) return null;
 
@@ -108,6 +114,21 @@ export default function NewGameDialog({
           </div>
         )}
 
+        <div className="new-game-dialog__section">
+          <div className="new-game-dialog__label">可选规则</div>
+          <label className="new-game-dialog__check">
+            <input
+              type="checkbox"
+              checked={jackOfDiamonds}
+              onChange={event => setJackOfDiamonds(event.target.checked)}
+            />
+            <span>Jack of Diamonds（方块 J 计 -10 分）</span>
+          </label>
+          <div className="new-game-dialog__hint">
+            开启后方块 J 不再是 0 分而是 -10 分；它不算罚分牌，可在首墩打出。
+          </div>
+        </div>
+
         {hasProgress && (
           <div className="new-game-dialog__warning">
             开始新的一场会清空当前的计分版。
@@ -126,7 +147,7 @@ export default function NewGameDialog({
             type="button"
             className="dialog__button"
             disabled={!canStart}
-            onClick={() => onStart(target)}
+            onClick={() => onStart(target, jackOfDiamonds)}
           >
             开始
           </button>
