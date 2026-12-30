@@ -226,7 +226,7 @@ export default function App() {
     const player = playState.turn;
     const timer = window.setTimeout(() => {
       if (playState.hands[player].length === 0) return;
-      const card = aiChooseCard(legalCards(playState, player));
+      const card = aiChooseCard(playState, player);
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { kind: "play", manual: false, state: playState }]);
       animatePlayedCards(player, [card], setAnimatingCardIds);
