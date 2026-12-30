@@ -38,11 +38,23 @@
 
 .stage__north {
   flex-shrink: 0;
-  display: flex;
-  justify-content: center;
-  padding: 6px 12px 0;
-  /* 固定高度（= 北家翻开时的高度）：显示 / 隐藏切换时牌桌位置不跳动 */
+  display: grid;
+  /* 左列放状态面板、中列放北家手牌、右列留空：北家居中，面板在流内自动撑开高度 */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  padding: 6px 12px 4px;
+  /* 最低高度 = 北家翻开时的高度：显示 / 隐藏切换时牌桌位置不跳动；
+     状态面板更高时整段自动加高，不会盖住西家手牌 */
   min-height: 165px;
+}
+
+.stage__north .status-panel {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.stage__north-hand {
+  grid-column: 2;
 }
 
 /* ---- 牌桌：西家 + 中央 + 东家 ---- */
@@ -80,10 +92,6 @@
 
 /* ---- 左上角：局况面板 ---- */
 .status-panel {
-  position: absolute;
-  top: var(--menu-bar-offset);
-  left: 12px;
-  z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -94,6 +102,14 @@
   color: $text-on-dark;
   font-size: 14px;
   pointer-events: none;
+
+  /* 未开局首屏：悬浮在左上角（不占据布局流） */
+  &--overlay {
+    position: absolute;
+    top: var(--menu-bar-offset);
+    left: 12px;
+    z-index: 20;
+  }
 }
 
 .status-panel__row {
@@ -115,13 +131,7 @@
   }
 }
 
-.status-panel__row--counts {
-  gap: 10px;
-  padding-top: 4px;
-  border-top: 1px solid $divider-on-dark;
-}
-
-/* ---- penalty point（各家的罚分） ---- */
+/* ---- 得分（累计不含本局 / 本局已得分） ---- */
 .status-panel__penalty {
   display: flex;
   flex-direction: column;
@@ -144,12 +154,7 @@
   font-size: 13px;
   color: $text-on-dark-muted;
 
-  &--current {
-    color: $color-gold;
-    font-weight: 700;
-  }
-
-  /* penalty point 最多的一家 */
+  /* 得分最多的一家 */
   &--worst {
     color: $color-gold;
     font-weight: 700;

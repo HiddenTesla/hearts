@@ -23,7 +23,6 @@ import {
   isTrickComplete,
   legalCards,
   playCard,
-  remainingCounts,
 } from "./core/play.ts";
 import {
   type RoundRecord,
@@ -178,6 +177,12 @@ export default function App() {
 
   /** 各家累计 penalty point（含当前这局） */
   const totals = useMemo(() => sumPenaltyPoints(rounds), [rounds]);
+
+  /** 各家累计得分（不含本局）：本场已归档各局之和（左上角面板用） */
+  const archivedTotals = useMemo(
+    () => sumPenaltyPoints(roundRecords),
+    [roundRecords],
+  );
 
   /**
    * 整场是否结束：只在一局结束时判定（不是一局的过程中）。
@@ -572,27 +577,27 @@ export default function App() {
       {shownHands
         ? (
           <>
-            {playState && (
-              <StatusPanel
-                trickNumber={playState.trick.number}
-                turn={playState.turn}
-                remaining={remainingCounts(playState)}
-                over={playState.over}
-                trickComplete={trickComplete}
-                target={targetScore}
-                penalty={penalty.points}
-              />
-            )}
-
             <div className="stage">
-              {/* ---- 顶部：北家 ---- */}
+              {/* ---- 顶部：北家 + 左上角状态面板（面板在流内，不盖住西家手牌） ---- */}
               <div className="stage__north">
-                <OpponentHand
-                  position={Pos.North}
-                  cards={shownHands[Pos.North]}
-                  faceUp={visibility[Pos.North]}
-                  onToggleVisibility={() => toggleVisibility(Pos.North)}
+                <StatusPanel
+                  trickNumber={playState ? playState.trick.number : 1}
+                  turn={playState ? playState.turn : null}
+                  phaseLabel={passPhase ? "传牌中" : receivedPhase ? "收牌确认" : null}
+                  over={playState?.over ?? false}
+                  trickComplete={trickComplete}
+                  target={targetScore}
+                  totals={archivedTotals}
+                  penalty={penalty.points}
                 />
+                <div className="stage__north-hand">
+                  <OpponentHand
+                    position={Pos.North}
+                    cards={shownHands[Pos.North]}
+                    faceUp={visibility[Pos.North]}
+                    onToggleVisibility={() => toggleVisibility(Pos.North)}
+                  />
+                </div>
               </div>
 
               {/* ---- 中部：西家 + 牌桌 + 东家 ---- */}
@@ -744,20 +749,31 @@ export default function App() {
           </>
         )
         : (
-          <div className="start-screen">
-            <div className="start-screen__title">红心大战</div>
-            <div className="start-screen__text">
-              {"一副牌、四个人、26 分 penalty point。红心与黑桃 Q 都是罚分，"
-                + "谁先到达终局线谁就出局，累计最低者赢下整场。"}
+          <>
+            <StatusPanel
+              overlay={true}
+              trickNumber={null}
+              turn={null}
+              over={false}
+              target={targetScore}
+              totals={archivedTotals}
+              penalty={penalty.points}
+            />
+            <div className="start-screen">
+              <div className="start-screen__title">红心大战</div>
+              <div className="start-screen__text">
+                {"一副牌、四个人、26 分 penalty point。红心与黑桃 Q 都是罚分，"
+                  + "谁先到达终局线谁就出局，累计最低者赢下整场。"}
+              </div>
+              <button
+                type="button"
+                className="start-screen__button"
+                onClick={() => setNewGameOpen(true)}
+              >
+                新的一场…
+              </button>
             </div>
-            <button
-              type="button"
-              className="start-screen__button"
-              onClick={() => setNewGameOpen(true)}
-            >
-              新的一场…
-            </button>
-          </div>
+          </>
         )}
 
       <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
