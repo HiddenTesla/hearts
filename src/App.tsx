@@ -226,7 +226,7 @@ export default function App() {
     const player = playState.turn;
     const timer = window.setTimeout(() => {
       if (playState.hands[player].length === 0) return;
-      const card = aiChooseCard(legalCards(playState, player));
+      const card = aiChooseCard(playState, player);
       // 压入撤销点（AI 出牌前的状态）
       setHistory(prev => [...prev, { kind: "play", manual: false, state: playState }]);
       animatePlayedCards(player, [card], setAnimatingCardIds);
@@ -300,6 +300,18 @@ export default function App() {
   const handleSelectCard = (card: Card) => {
     if (legalCardIds && !legalCardIds.has(card.id)) return;
     setSelectedCardId(prev => (prev === card.id ? null : card.id));
+  };
+
+  /** 提示：让 AI 替本方选牌（只选中，不自动出牌 / 传牌） */
+  const handleHint = () => {
+    if (passPhase) {
+      setPassSelection(aiChoosePass(passPhase.hands[HUMAN]).map(card => card.id));
+      return;
+    }
+    if (playState && humanTurn) {
+      const card = aiChooseCard(playState, HUMAN);
+      setSelectedCardId(card.id);
+    }
   };
 
   const handlePlay = () => {
@@ -661,6 +673,8 @@ export default function App() {
                     canPlay={passPhase ? canPass : receivedPhase ? true : canPlay}
                     playLabel={passPhase ? "传牌" : receivedPhase ? "开始出牌" : "出牌"}
                     canClear={!receivedPhase}
+                    canHint={passPhase !== null || humanTurn}
+                    onHint={handleHint}
                     onPlay={passPhase ? handlePass : receivedPhase ? handleConfirmReceived : handlePlay}
                     onClear={passPhase
                       ? () => setPassSelection([])
