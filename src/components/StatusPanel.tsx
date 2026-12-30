@@ -23,6 +23,8 @@ interface StatusPanelProps {
   target: number;
   /** 各家累计得分（不含本局）：本场已归档各局之和 */
   totals: PenaltyPoints;
+  /** 各家累计得分（含本局）：累计（不含本局）+ 本局已得分 */
+  liveTotals: PenaltyPoints;
   /** 各家本局已得分 */
   penalty: PenaltyPoints;
   /** 未开局首屏：悬浮在左上角（不占据布局流） */
@@ -64,6 +66,7 @@ export default function StatusPanel({
   trickComplete = false,
   target,
   totals,
+  liveTotals,
   penalty,
   overlay = false,
 }: StatusPanelProps) {
@@ -99,6 +102,10 @@ export default function StatusPanel({
       <div className="status-panel__penalty">
         <div className="status-panel__penalty-label">本局已得分</div>
         <PointsRow points={penalty} />
+      </div>
+      <div className="status-panel__penalty">
+        <div className="status-panel__penalty-label">累计得分（含本局）</div>
+        <PointsRow points={liveTotals} />
       </div>
     </div>
   );

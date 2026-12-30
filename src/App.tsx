@@ -184,6 +184,14 @@ export default function App() {
     [roundRecords],
   );
 
+  /** 各家累计得分（含本局）：累计（不含本局）+ 本局已得分（左上角面板用） */
+  const liveTotals = useMemo(() => ({
+    [Pos.South]: archivedTotals[Pos.South] + penalty.points[Pos.South],
+    [Pos.West]: archivedTotals[Pos.West] + penalty.points[Pos.West],
+    [Pos.North]: archivedTotals[Pos.North] + penalty.points[Pos.North],
+    [Pos.East]: archivedTotals[Pos.East] + penalty.points[Pos.East],
+  }), [archivedTotals, penalty]);
+
   /**
    * 整场是否结束：只在一局结束时判定（不是一局的过程中）。
    * 有任一家的累计达到终局线即结束，累计最低者为赢家。
@@ -588,6 +596,7 @@ export default function App() {
                   trickComplete={trickComplete}
                   target={targetScore}
                   totals={archivedTotals}
+                  liveTotals={liveTotals}
                   penalty={penalty.points}
                 />
                 <div className="stage__north-hand">
@@ -757,6 +766,7 @@ export default function App() {
               over={false}
               target={targetScore}
               totals={archivedTotals}
+              liveTotals={liveTotals}
               penalty={penalty.points}
             />
             <div className="start-screen">
