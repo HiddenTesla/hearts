@@ -71,4 +71,15 @@
     background: rgba(0, 0, 0, 0.05);
     color: $color-text-muted;
   }
+
+  &--hint {
+    border: 1px solid #2f6fb3;
+    background: #e6f0fb;
+    color: #1a4f8a;
+    box-shadow: 0 1px 4px rgba(47, 111, 179, 0.25);
+
+    &:hover:not(:disabled) {
+      background: #d3e5f8;
+    }
+  }
 }
