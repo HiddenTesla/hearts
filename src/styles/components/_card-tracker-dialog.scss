@@ -1,0 +1,162 @@
+// ============================================================
+// CardTrackerDialog —— 计牌器（已出牌 / 剩余牌）
+// ============================================================
+
+@use '../tokens' as *;
+
+/* 用双类名压过 _dialog.scss（后加载）的 .dialog 默认宽度 */
+.dialog.card-tracker-dialog {
+  width: min(740px, 94vw);
+}
+
+.card-tracker__hint {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: $text-on-dark-muted;
+}
+
+.tracker {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* 视角切换 */
+.tracker__perspective {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tracker__perspective-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* 右对齐的汇总：已出 X 张 · 剩余 Y 张 */
+.tracker__summary {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.tracker-seat {
+  padding: 3px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  &--active {
+    color: $color-gold;
+    background: rgba(255, 215, 0, 0.16);
+    border-color: rgba(255, 215, 0, 0.6);
+  }
+}
+
+/* 四个花色行：窄屏时横向滚动 */
+.tracker__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-x: auto;
+}
+
+.tracker__row {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+  min-width: max-content;
+}
+
+.tracker__suit {
+  display: flex;
+  flex: 0 0 32px;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  color: var(--suit-color, #fff);
+}
+
+.tracker__suit-symbol {
+  font-size: 19px;
+  line-height: 1;
+}
+
+/* 该花色还剩几张（门内各格子剩余之和） */
+.tracker__suit-count {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.45);
+
+  &--have {
+    color: #7ee787;
+  }
+}
+
+.tracker-cell {
+  display: flex;
+  flex: 0 0 46px;
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+  padding: 4px 0 3px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+
+  /* 罚分牌（红心 / 黑桃 Q） */
+  &--penalty {
+    background: rgba(255, 215, 0, 0.14);
+    border-color: rgba(255, 215, 0, 0.5);
+  }
+
+  /* 该牌已经没有看不到的了 */
+  &--gone {
+    opacity: 0.45;
+  }
+}
+
+.tracker-cell__rank {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--suit-color, rgba(255, 255, 255, 0.9));
+}
+
+.tracker-cell__remain {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: #7ee787;
+}
+
+.tracker-cell--gone .tracker-cell__remain {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.tracker-cell__played {
+  font-size: 9px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.45);
+}

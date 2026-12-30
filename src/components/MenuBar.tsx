@@ -13,6 +13,10 @@ interface MenuBarProps {
   onViewRules: () => void;
   /** 点击「计分版」（各局得分与累计） */
   onViewScores: () => void;
+  /** 点击「计牌器」：查看已出牌 / 剩余牌 */
+  onViewTracker: () => void;
+  /** 「计牌器」是否可用（未开始出牌时置灰） */
+  trackerDisabled: boolean;
   /** 当前游戏速度档位（1..5） */
   gameSpeed: number;
   /** 选择速度档位（「选项 → 游戏速度」，不需要弹框） */
@@ -60,6 +64,8 @@ export default function MenuBar({
   onNewGame,
   onViewRules,
   onViewScores,
+  onViewTracker,
+  trackerDisabled,
   gameSpeed,
   onChangeSpeed,
   rightClickConfirm,
@@ -145,6 +151,12 @@ export default function MenuBar({
           <div role="menu" className="menu-bar__dropdown">
             <MenuItem onClick={() => closeThen(onViewScores)}>
               计分版…
+            </MenuItem>
+            <MenuItem
+              disabled={trackerDisabled}
+              onClick={() => closeThen(onViewTracker)}
+            >
+              计牌器…
             </MenuItem>
             <MenuItem onClick={() => closeThen(onViewRules)}>
               游戏规则…

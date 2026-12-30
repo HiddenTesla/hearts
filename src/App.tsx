@@ -36,6 +36,7 @@ import {
 } from "./core/score.ts";
 import {
   type Card,
+  type Hands,
   HUMAN,
   PlayerPosition as Pos,
   POSITION_NAME_ZH,
@@ -57,6 +58,7 @@ import ReceivedPanel from "./components/ReceivedPanel.tsx";
 import ScoreBoard from "./components/ScoreBoard.tsx";
 import RulesDialog from "./components/RulesDialog.tsx";
 import ScoreHistoryDialog from "./components/ScoreHistoryDialog.tsx";
+import CardTrackerDialog from "./components/CardTrackerDialog.tsx";
 import NewGameDialog from "./components/NewGameDialog.tsx";
 
 /** AI 出牌间隔（ms） */
@@ -64,6 +66,14 @@ const AI_DELAY_MS = 650;
 
 /** 尚未开局时的空手牌（保持引用稳定，避免 useMemo 依赖每次变化） */
 const EMPTY_HAND: Card[] = [];
+
+/** 尚未开局时的空手牌（计牌器用，保持引用稳定） */
+const EMPTY_HANDS: Hands = {
+  [Pos.South]: [],
+  [Pos.West]: [],
+  [Pos.North]: [],
+  [Pos.East]: [],
+};
 
 export default function App() {
   const uiStyle = useUiScale();
@@ -85,6 +95,8 @@ export default function App() {
   const [rulesOpen, setRulesOpen] = useState(false);
   /** 计分版弹窗（查看 → 计分版）是否打开 */
   const [scoreHistoryOpen, setScoreHistoryOpen] = useState(false);
+  /** 计牌器弹窗（查看 → 计牌器）是否打开 */
+  const [trackerOpen, setTrackerOpen] = useState(false);
   /** 已翻篇的各局计分记录（累计得分的来源） */
   const [roundRecords, setRoundRecords] = useState<RoundRecord[]>([]);
   /** 正在播放收墩飞行动画的牌 id */
@@ -447,6 +459,20 @@ export default function App() {
     return last;
   }, [playState]);
 
+  /**
+   * 计牌器：本局已经出的牌（已收的墩 + 当前墩已出的牌）。
+   * 第 13 墩收完后 playState.trick 就是最后一墩（已在 tricks 里），不重复计入。
+   */
+  const playedCards = useMemo(() => {
+    if (!playState) return [];
+    const { tricks, trick } = playState;
+    const cards = tricks.flatMap(t => t.plays.map(play => play.card));
+    if (tricks.length === 0 || tricks[tricks.length - 1] !== trick) {
+      cards.push(...trick.plays.map(play => play.card));
+    }
+    return cards;
+  }, [playState]);
+
   const selectedLabel = selectedCard
     ? `${SUIT_SYMBOL[selectedCard.suit]} ${RANK_NAME[selectedCard.rank]}`
     : null;
@@ -535,6 +561,8 @@ export default function App() {
         onNewGame={() => setNewGameOpen(true)}
         onViewRules={() => setRulesOpen(true)}
         onViewScores={() => setScoreHistoryOpen(true)}
+        onViewTracker={() => setTrackerOpen(true)}
+        trackerDisabled={!playState}
         gameSpeed={gameSpeed}
         onChangeSpeed={setGameSpeed}
         rightClickConfirm={rightClickConfirm}
@@ -738,6 +766,12 @@ export default function App() {
         onClose={() => setScoreHistoryOpen(false)}
         rounds={rounds}
         totals={totals}
+      />
+      <CardTrackerDialog
+        open={trackerOpen}
+        plays={playedCards}
+        hands={playState ? playState.hands : EMPTY_HANDS}
+        onClose={() => setTrackerOpen(false)}
       />
       <NewGameDialog
         open={newGameOpen}
