@@ -32,8 +32,7 @@
   gap: 2px;
   /* 固定尺寸：信息行随出牌增减时，牌桌尺寸与下方按钮位置不跳动 */
   width: 120px;
-  height: 60px;
-  justify-content: center;
+  height: 96px;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.6);
   text-align: center;
@@ -63,6 +62,59 @@
   color: rgba(255, 255, 255, 0.45);
 }
 
+/* 「显示上墩」复选框：勾选后上一墩的牌显示在左侧，本墩半透明 */
+.trick-area__last-check {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  /* 固定在中央信息格的最下面（信息行多少都不影响它的位置） */
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: $color-gold;
+
+    .trick-area__last-checkbox {
+      border-color: $color-gold;
+    }
+  }
+}
+
+.trick-area__last-checkbox {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  appearance: none;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  transition: background-color 0.15s, border-color 0.15s;
+
+  &:checked {
+    background: $color-gold;
+    border-color: $color-gold;
+
+    &::after {
+      content: '✓';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      color: #14301a;
+    }
+  }
+}
+
 /* ---- 单个出牌位 ---- */
 .play-slot {
   display: flex;
@@ -84,13 +136,67 @@
   animation: turnPulse 1.4s ease-in-out infinite;
 }
 
+/* 本墩（默认）或 上一墩 + 本墩 并排（勾选「显示上墩」） */
+.play-slot__cards-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  /* 同时显示上墩与本墩：两组并排（左 上墩 / 右 本墩），不增加高度 */
+  &--compare {
+    gap: 4px;
+  }
+}
+
 .play-slot__cards {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   /* 71 * 0.62 / 96 * 0.62 */
   min-width: 44px;
   min-height: 60px;
+
+  /* 本墩：勾选「显示上墩」时虚化 */
+  &--dim {
+    opacity: 0.4;
+    filter: grayscale(0.4);
+  }
+}
+
+/* 上墩 / 本墩之间的分隔线，避免两张牌被看成一墩 */
+.play-slot__divider {
+  width: 1px;
+  height: 38px;
+  background: rgba(255, 255, 255, 0.22);
+  align-self: center;
+}
+
+/* 上一墩的角色标记：首 = 领出者，赢 = 赢墩者 */
+.play-slot__last-tag {
+  position: absolute;
+  bottom: 0;
+  z-index: 50;
+  min-width: 14px;
+  padding: 0 2px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  border-radius: 3px;
+  pointer-events: none;
+
+  &--lead {
+    left: 0;
+    color: #fff;
+    background: #1565c0;
+  }
+
+  &--win {
+    right: 0;
+    color: #14301a;
+    background: $color-gold;
+  }
 }
 
 /* 收墩动画期间：牌由克隆节点飞出，原地隐藏 */

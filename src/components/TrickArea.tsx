@@ -4,7 +4,8 @@
 // 样式：src/styles/components/_trick-area.scss（BEM）
 // ============================================================
 
-import { type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
+import { useState } from "react";
+import { type Card, type PlayerPosition, PlayerPosition as Pos, POSITION_NAME_ZH } from "../core/types.ts";
 import { type Trick } from "../core/play.ts";
 import { trickPenalty } from "../core/score.ts";
 import { cssVars } from "../utils/cssVars.ts";
@@ -17,8 +18,8 @@ interface TrickAreaProps {
   turn: PlayerPosition;
   /** 整局是否结束 */
   over: boolean;
-  /** 上一墩的赢家 */
-  lastWinner?: PlayerPosition | null;
+  /** 上一墩（第 1 墩为 null） */
+  lastTrick: Trick | null;
   /** 正在播放收墩飞行动画的牌 id */
   animatingCardIds: ReadonlySet<string>;
 }
@@ -46,17 +47,28 @@ export default function TrickArea({
   trick,
   turn,
   over,
-  lastWinner = null,
+  lastTrick,
   animatingCardIds,
 }: TrickAreaProps) {
   const played = trick.plays.length;
   /** 本墩的 penalty point（红心 1 分 / 黑桃 Q 13 分） */
   const trickPoints = trickPenalty(trick);
+  /**
+   * 「显示上墩」手动开关（仅界面状态，不参与撤销）：
+   * 勾选后上一墩的牌显示在左侧（保持清晰），本墩半透明显示。
+   */
+  const [showLast, setShowLast] = useState(false);
+  /** 勾选后实际要并排显示的上一墩；未勾选 / 无上一墩时为 null */
+  const shownLast = showLast && lastTrick !== null && lastTrick.plays.length > 0
+    ? lastTrick
+    : null;
+  const lastWinner = lastTrick?.winner ?? null;
 
   return (
     <div className="trick-area">
       {SLOTS.map(slot => {
         const play = trick.plays.find(p => p.player === slot.player);
+        const lastPlay = shownLast?.plays.find(p => p.player === slot.player);
         const isTurn = !over && turn === slot.player;
         return (
           <div
@@ -64,28 +76,16 @@ export default function TrickArea({
             className="trick-area__slot"
             style={cssVars({ "--slot-col": slot.col, "--slot-row": slot.row })}
           >
-            <div className="play-slot">
-              <div className="play-slot__label">
-                {POSITION_NAME_ZH[slot.player]}
-                {isTurn && (
-                  <span className="play-slot__arrow">{TURN_ARROW[slot.player]}</span>
-                )}
-              </div>
-              <div className="play-slot__cards">
-                {play
-                  ? (
-                    <div
-                      className={animatingCardIds.has(play.card.id)
-                        ? "play-slot__card play-slot__card--animating"
-                        : "play-slot__card"}
-                      data-play-card-id={play.card.id}
-                    >
-                      <CardComponent card={play.card} scale={CARD_SCALE} />
-                    </div>
-                  )
-                  : <div className="play-slot__empty" />}
-              </div>
-            </div>
+            <PlaySlot
+              player={slot.player}
+              play={play}
+              isTurn={isTurn}
+              lastCard={lastPlay?.card ?? null}
+              lastIsLead={shownLast?.leadPlayer === slot.player}
+              lastIsWinner={shownLast?.winner === slot.player}
+              dimCurrent={shownLast !== null}
+              animatingCardIds={animatingCardIds}
+            />
           </div>
         );
       })}
@@ -111,6 +111,110 @@ export default function TrickArea({
             上墩赢家 {POSITION_NAME_ZH[lastWinner]}
           </div>
         )}
+        {lastTrick && (
+          <label
+            className="trick-area__last-check"
+            title="勾选后：左侧显示上一墩的牌，本墩半透明显示"
+          >
+            <input
+              type="checkbox"
+              className="trick-area__last-checkbox"
+              checked={showLast}
+              onChange={event => setShowLast(event.target.checked)}
+            />
+            <span className="trick-area__last-check-label">显示上墩</span>
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
+
+/**
+ * 单个出牌位：本墩的牌；勾选「显示上墩」时左侧再并排显示上一墩的牌
+ * （上一墩保持清晰并标出领出 / 赢家，本墩半透明显示）。
+ */
+function PlaySlot({
+  player,
+  play,
+  isTurn,
+  lastCard,
+  lastIsLead,
+  lastIsWinner,
+  dimCurrent,
+  animatingCardIds,
+}: {
+  player: PlayerPosition;
+  play: { player: PlayerPosition; card: Card } | undefined;
+  isTurn: boolean;
+  /** 上一墩该家出的牌（未勾选「显示上墩」时为 null） */
+  lastCard: Card | null;
+  /** 上一墩是否是这家领出 */
+  lastIsLead: boolean;
+  /** 上一墩是否是这家大出（赢墩） */
+  lastIsWinner: boolean;
+  /** 本墩的牌是否虚化（勾选「显示上墩」时） */
+  dimCurrent: boolean;
+  animatingCardIds: ReadonlySet<string>;
+}) {
+  return (
+    <div className="play-slot">
+      <div className="play-slot__label">
+        {POSITION_NAME_ZH[player]}
+        {isTurn && (
+          <span className="play-slot__arrow">{TURN_ARROW[player]}</span>
+        )}
+      </div>
+      <div className={lastCard
+        ? "play-slot__cards-row play-slot__cards-row--compare"
+        : "play-slot__cards-row"}
+      >
+        {/* 左：上一墩（保持清晰） */}
+        {lastCard && (
+          <div className="play-slot__cards play-slot__cards--last">
+            <div className="play-slot__card">
+              <CardComponent card={lastCard} scale={CARD_SCALE} />
+            </div>
+            {lastIsLead && (
+              <span
+                className="play-slot__last-tag play-slot__last-tag--lead"
+                title="上一墩领出"
+              >
+                首
+              </span>
+            )}
+            {lastIsWinner && (
+              <span
+                className="play-slot__last-tag play-slot__last-tag--win"
+                title="上一墩赢家"
+              >
+                赢
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* 右：本墩（勾选时虚化） */}
+        {lastCard && <span className="play-slot__divider" />}
+        <div className={dimCurrent && play
+          ? "play-slot__cards play-slot__cards--dim"
+          : "play-slot__cards"}
+        >
+          {play
+            ? (
+              <div
+                className={animatingCardIds.has(play.card.id)
+                  ? "play-slot__card play-slot__card--animating"
+                  : "play-slot__card"}
+                data-play-card-id={play.card.id}
+              >
+                <CardComponent card={play.card} scale={CARD_SCALE} />
+              </div>
+            )
+            : <div className="play-slot__empty" />}
+        </div>
       </div>
     </div>
   );

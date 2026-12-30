@@ -431,9 +431,21 @@ export default function App() {
     }
   }
 
-  const lastTrick = playState && playState.tricks.length > 0
-    ? playState.tricks[playState.tricks.length - 1]
-    : null;
+  /**
+   * 上一墩（「显示上墩」开关与「上墩赢家」提示的数据源）。
+   * 第 13 墩收完时 playState.trick 就是最后一墩（已在 tricks 里），
+   * 此时上一墩应取倒数第二墩，避免把本墩当成上一墩重复显示。
+   */
+  const lastTrick = useMemo(() => {
+    if (!playState) return null;
+    const { tricks, trick } = playState;
+    if (tricks.length === 0) return null;
+    const last = tricks[tricks.length - 1];
+    if (last === trick) {
+      return tricks.length > 1 ? tricks[tricks.length - 2] : null;
+    }
+    return last;
+  }, [playState]);
 
   const selectedLabel = selectedCard
     ? `${SUIT_SYMBOL[selectedCard.suit]} ${RANK_NAME[selectedCard.rank]}`
@@ -573,7 +585,7 @@ export default function App() {
                         trick={playState.trick}
                         turn={playState.turn}
                         over={playState.over}
-                        lastWinner={lastTrick?.winner ?? null}
+                        lastTrick={lastTrick}
                         animatingCardIds={animatingCardIds}
                       />
                     )
