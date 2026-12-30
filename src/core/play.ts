@@ -246,6 +246,26 @@ export function playCard(state: PlayState, player: PlayerPosition, card: Card): 
   };
 }
 
+/**
+ * 提前结束本局：用于「所有分牌都已打出」的情形。
+ * 此时剩余手牌与当前墩都没有分牌（全部 0 分），直接清空手牌并标记 over，
+ * 已收入的墩不变，所以得分不变。
+ */
+export function endRoundEarly(state: PlayState): PlayState {
+  const hands: Hands = {
+    [Pos.East]: [],
+    [Pos.South]: [],
+    [Pos.West]: [],
+    [Pos.North]: [],
+  };
+  return {
+    ...state,
+    hands,
+    trick: { ...state.trick, plays: [], winner: null },
+    over: true,
+  };
+}
+
 /** 当前墩已出的牌数 */
 export function playedCount(state: PlayState): number {
   return state.trick.plays.length;

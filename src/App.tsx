@@ -18,8 +18,10 @@ import {
 } from "./core/pass.ts";
 import {
   type PlayState,
+  TRICK_COUNT,
   collectTrick,
   createPlayState,
+  endRoundEarly,
   isTrickComplete,
   legalCards,
   playCard,
@@ -28,6 +30,7 @@ import {
   type RoundRecord,
   type ScoringRules,
   DEFAULT_TARGET_PENALTY,
+  allScoringCardsPlayed,
   computePenaltyPoints,
   lowestPenaltyPlayers,
   minPenalty,
@@ -145,6 +148,15 @@ export default function App() {
   }, []);
 
   const trickComplete = playState !== null && isTrickComplete(playState);
+
+  /**
+   * 所有分牌（红心 + 黑桃 Q，开启 Jack of Diamonds 时含方块 J）都已打出且已收入已完成的墩，
+   * 且不在收墩动画中：此时可提前结束本局（剩余牌全 0 分，得分不变）。
+   */
+  const canEndRoundEarly = playState !== null
+    && !playState.over
+    && !trickComplete
+    && allScoringCardsPlayed(playState, scoringRules);
 
   /**
    * 已结算的墩：已收走的墩 + 本墩已出齐但还在收墩动画中的那一墩。
@@ -360,6 +372,16 @@ export default function App() {
     animatePlayedCards(HUMAN, [selectedCard], setAnimatingCardIds);
     setPlayState(prev => (prev ? playCard(prev, HUMAN, selectedCard) : prev));
     setSelectedCardId(null);
+  };
+
+  /**
+   * 提前结束本局（按钮只在所有分牌都已打出时出现）：
+   * 清空剩余手牌、标记 over，得分不变（剩余牌全 0 分）。
+   */
+  const handleEndRoundEarly = () => {
+    if (!playState || playState.over) return;
+    setSelectedCardId(null);
+    setPlayState(prev => (prev && !prev.over ? endRoundEarly(prev) : prev));
   };
 
   /** 传牌阶段：点击手牌选中 / 取消选中，最多选 PASS_COUNT 张 */
@@ -663,6 +685,31 @@ export default function App() {
                     >
                       ↩ 撤销{undoTarget ? `（${undoTarget.steps}）` : ""}
                     </button>
+                    {canEndRoundEarly && (
+                      <div className="end-round">
+                        <button
+                          type="button"
+                          className="end-round__button"
+                          onClick={handleEndRoundEarly}
+                        >
+                          结束此局
+                        </button>
+                        <span
+                          className="end-round__help"
+                          tabIndex={0}
+                          role="img"
+                          aria-label="提前结束本局说明"
+                        >
+                          ?
+                          <span className="end-round__tip" role="tooltip">
+                            {`所有分牌（${jackOfDiamonds
+                              ? "13 张红心、黑桃 Q 与方块 J"
+                              : "13 张红心与黑桃 Q"}）都已打出，剩余的牌全是 0 分，`
+                              + "直接结束本局不会改变得分。"}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </div>
                   {playState && playState.over && (
                     <div className="game-over">
@@ -685,7 +732,9 @@ export default function App() {
                           <>
                             <div className="game-over__title">本局结束</div>
                             <div className="game-over__text">
-                              共 {playState.tricks.length} 墩 · 终局线 {targetScore}
+                              {playState.tricks.length < TRICK_COUNT
+                                ? `提前结束（已打 ${playState.tricks.length} 墩） · 终局线 ${targetScore}`
+                                : `共 ${playState.tricks.length} 墩 · 终局线 ${targetScore}`}
                             </div>
                           </>
                         )}

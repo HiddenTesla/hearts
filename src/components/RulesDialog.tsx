@@ -44,6 +44,8 @@ export default function RulesDialog({ open, onClose }: RulesDialogProps) {
               累计最低者获胜（并列则同为赢家）。页面载入时不自动开局。
               支持撤销：点牌桌下方的「撤销」可回到上一次你出牌之前；
               传牌也可撤销：传牌后（收牌确认中）或开始出牌后，撤销可回到传牌阶段重新选牌。
+              加快进度：当所有分牌（红心、黑桃 Q，开启 Jack of Diamonds 时含方块 J）都已打出后，
+              牌桌下方会出现「结束此局」按钮，可提前结束本局（剩余牌全是 0 分，得分不变）。
             </div>
           </div>
           <div className="rules-dialog__item">

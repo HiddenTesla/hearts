@@ -18,7 +18,7 @@ import {
   Suit,
   CLOCKWISE_ORDER,
 } from "./types.ts";
-import { type Trick } from "./play.ts";
+import { type PlayState, type Trick } from "./play.ts";
 
 /** 每张红心的 penalty point */
 export const HEART_PENALTY = 1;
@@ -98,6 +98,32 @@ export function trickPenalty(
   rules: ScoringRules = DEFAULT_SCORING_RULES,
 ): number {
   return trick.plays.reduce((sum, play) => sum + cardPenalty(play.card, rules), 0);
+}
+
+/** 一副牌里的分牌总数（13 张红心 + 黑桃 Q；开启 Jack of Diamonds 时再加方块 J） */
+export function totalScoringCardCount(
+  rules: ScoringRules = DEFAULT_SCORING_RULES,
+): number {
+  return HEART_COUNT + 1 + (rules.jackOfDiamonds ? 1 : 0);
+}
+
+/**
+ * 所有分牌是否都已打出，并且已收入「已完成的墩」。
+ * 为 true 时剩下的牌全是 0 分，可以提前结束本局而不影响得分。
+ * 分牌 = 红心、黑桃 Q，以及（开启 Jack of Diamonds 时的）方块 J。
+ */
+export function allScoringCardsPlayed(
+  state: PlayState,
+  rules: ScoringRules = DEFAULT_SCORING_RULES,
+): boolean {
+  if (state.over) return false;
+  let played = 0;
+  for (const trick of state.tricks) {
+    for (const play of trick.plays) {
+      if (cardPenalty(play.card, rules) !== 0) played += 1;
+    }
+  }
+  return played >= totalScoringCardCount(rules);
 }
 
 /** 全 0 的 penalty point 表 */
